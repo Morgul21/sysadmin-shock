@@ -310,7 +310,7 @@ breakfix-sandbox down
   terminale e quanti indizi sono aperti; se il guardrail sostituisce una risposta, la pagina lo dice.
   La conversazione è la stessa di `breakfix-tutor` e riparte con un ticket nuovo.
   Il riquadro **Modello AI** sceglie provider e modello del tutor e di *Rilancia l'AI* (Ollama o vLLM,
-  OpenAI, Anthropic): prima di confermare dice dove andranno domanda e comandi (sul PC, a un
+  OpenAI, Anthropic, DeepSeek): prima di confermare dice dove andranno domanda e comandi (sul PC, a un
   server in rete, a un provider cloud). I provider senza API key nel `.env`, o senza il client
   installato, sono elencati ma non si possono scegliere. Il campo del modello è libero; per Ollama o
   vLLM propone i modelli che il server ha davvero (`/v1/models`), per i cloud il modello predefinito. Dalla pagina non passano né la API key né
@@ -448,11 +448,11 @@ sandbox), quindi le serve un Docker. Le strade sono due:
 
 | Variabile | Default | Note |
 |---|---|---|
-| `LLM_PROVIDER` | `openai` (il `.env.example` imposta `ollama`) | `ollama`, `openai`, `anthropic`, `google`, ... (via `ClientFactory`; extra `pip install -e .[anthropic]`) |
-| `LLM_MODEL` | `breakfix-qwen3-8b` per ollama, `gpt-5.6-luna` per openai, `claude-opus-5-5` per anthropic | obbligatoria per gli altri provider |
+| `LLM_PROVIDER` | `openai` (il `.env.example` imposta `ollama`) | `ollama`, `openai`, `anthropic`, `deepseek`, `google`, ... (via `ClientFactory`; extra `pip install -e .[anthropic]`) |
+| `LLM_MODEL` | `breakfix-qwen3-8b` per ollama, `gpt-5.6-luna` per openai, `claude-opus-5-5` per anthropic, `deepseek-flash` per deepseek (oppure `deepseek-v4-pro`) | obbligatoria per gli altri provider |
 | `OLLAMA_BASE_URL` | `http://localhost:11434/v1` | API compatibile OpenAI di Ollama, o di un server vLLM |
 | `LLM_REASONING_EFFORT` | non inviata (il `.env.example` imposta `none`) | spegne il ragionamento dei modelli ibridi come `qwen3:8b` |
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_API_KEY` | – | oppure `LLM_API_KEY` |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `DEEPSEEK_API_KEY` / `GOOGLE_API_KEY` | – | oppure `LLM_API_KEY` |
 | `LLM_TEMPERATURE` | non inviata | da impostare solo per modelli che la supportano |
 | `BREAKFIX_SANDBOX` | `docker` | `mock` per test/demo senza Docker |
 | `BREAKFIX_AUDIT_DIR` | `.breakfix/audit` | dove salvare l'audit trail |
@@ -891,6 +891,7 @@ che mancano.
 | Ollama sul PC (default del `.env.example`) | da nessuna parte: restano sul PC |
 | Server vLLM in rete (quello dei risultati di questo README, `qwen3.8-27b`) | a quel server, sulla rete aziendale |
 | Provider cloud (`LLM_PROVIDER=openai`, `anthropic`, `google`) | al provider, alle sue condizioni. La API key resta nel `.env`: non entra nell'immagine e non arriva al server MCP |
+| DeepSeek (`LLM_PROVIDER=deepseek`) | come gli altri provider cloud, ma con server in Cina: fuori dall'UE, alle condizioni di DeepSeek. La pagina lo dice prima di confermare |
 
 **Quali dati passano.** Nessun dato personale è richiesto: niente account, nome o email. Al modello
 arrivano il ticket (nomi di fantasia), la domanda al tutor (testo libero, al massimo 1000 caratteri) o
@@ -1013,3 +1014,7 @@ Dove il design è stato sfidato e cosa è cambiato dopo. Il coding agent usato �
   server") no: lì serve il guardrail di output, ed è il motivo per cui il system prompt non basta.
 - Per vedere a che punto è chi si esercita, il tutor legge la history di bash nella sandbox. Bash però la
   scrive solo all'uscita: nell'immagine c'è `PROMPT_COMMAND='history -a'`, che la scrive dopo ogni comando.
+- DeepSeek ragiona di default e, quando la richiesta ha dei tool, vuole indietro il `reasoning_content`
+  di tutti i turni precedenti: senza risponde 400. La memory di datapizza non lo conserva, quindi il fixer
+  e l'author fallirebbero al secondo passo. Con DeepSeek il ragionamento è sempre spento
+  (`thinking: disabled`) e `LLM_REASONING_EFFORT` non viene inviato: è pensato per qwen su Ollama.

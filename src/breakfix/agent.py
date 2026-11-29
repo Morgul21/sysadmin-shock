@@ -54,9 +54,13 @@ Cose da sapere:
 Non dichiarare mai una correzione che non hai eseguito.
 Alla fine rispondi in italiano con: causa, correzione applicata, verifica (il comando e il suo esito)."""
 
-DEFAULT_MODELS = {"openai": "gpt-5.6-luna", "anthropic": "claude-opus-5-5", "ollama": "breakfix-qwen3-8b"}
-API_KEY_VARS = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "google": "GOOGLE_API_KEY"}
+DEFAULT_MODELS = {"openai": "gpt-5.6-luna", "anthropic": "claude-opus-5-5", "ollama": "breakfix-qwen3-8b",
+                  "deepseek": "deepseek-flash"}
+API_KEY_VARS = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "google": "GOOGLE_API_KEY",
+                "deepseek": "DEEPSEEK_API_KEY"}
 OLLAMA_BASE_URL = "http://localhost:11434/v1"
+# API compatibile OpenAI (chat completions): si usa con il client openai_like, come Ollama.
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
 
 # Ancorati alla root del progetto, non alla cartella da cui si lancia il comando.
 STATE_DIR = Path(__file__).resolve().parents[2] / ".breakfix"
@@ -87,11 +91,21 @@ MAX_OUTPUT_TOKENS = 16000
 
 # L'attributo con cui un client si porta il suo reasoning_effort (vedi build_llm_client).
 REASONING_EFFORT_ATTR = "breakfix_reasoning_effort"
+# L'attributo che segna un client DeepSeek: è un OpenAILikeClient come quello di Ollama, ma vuole altri parametri.
+DEEPSEEK_ATTR = "breakfix_deepseek"
+# DeepSeek ragiona di default e, quando la richiesta ha dei tool, vuole indietro il reasoning_content di
+# tutti i turni precedenti, altrimenti risponde 400. La memory di datapizza non lo conserva: al secondo
+# passo del fixer (o dell'author) la chiamata fallirebbe. Per questo il ragionamento è spento sempre.
+DEEPSEEK_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 
 
 def generation_kwargs(client: Client | None = None) -> dict:
     """Parametri di generazione passati al client a ogni chiamata del modello."""
     kwargs = {"max_tokens": MAX_OUTPUT_TOKENS}
+    if getattr(client, DEEPSEEK_ATTR, False):
+        # Niente reasoning_effort: quello del .env (es. "none" per qwen) DeepSeek non lo conosce,
+        # e con il ragionamento spento non servirebbe comunque.
+        return {**kwargs, "extra_body": DEEPSEEK_EXTRA_BODY}
     # Es. "none" per qwen3:8b su Ollama: è un modello ibrido che altrimenti ragiona prima di ogni
     # risposta (su CPU 37 s invece di 5 s per una riga). Vale solo per Ollama/vLLM (chat completions):
     # il client OpenAI usa la Responses API, che rifiuta reasoning_effort, e gli altri non lo conoscono.
@@ -141,6 +155,11 @@ def _build_llm_client(provider: str | None, model: str | None, base_url: str | N
     api_key = os.getenv(key_var) or os.getenv("LLM_API_KEY")
     if not api_key:
         sys.exit(f"Manca la API key: imposta {key_var} (o LLM_API_KEY) nel file .env")
+    if provider == "deepseek":
+        client = ClientFactory.create(provider="openai_like", api_key=api_key, model=model,
+                                      temperature=temperature, base_url=DEEPSEEK_BASE_URL)
+        setattr(client, DEEPSEEK_ATTR, True)
+        return client
     return ClientFactory.create(provider=provider, api_key=api_key, model=model, temperature=temperature)
 
 

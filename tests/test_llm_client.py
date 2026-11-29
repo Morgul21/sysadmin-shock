@@ -10,7 +10,8 @@ from unittest import mock
 from datapizza.clients.openai_like import OpenAILikeClient
 
 from breakfix import agent
-from breakfix.agent import MAX_OUTPUT_TOKENS, OLLAMA_BASE_URL, build_llm_client, generation_kwargs
+from breakfix.agent import (DEEPSEEK_BASE_URL, MAX_OUTPUT_TOKENS, OLLAMA_BASE_URL, build_llm_client,
+                            generation_kwargs)
 
 
 def llm_env(**values: str) -> mock._patch_dict:
@@ -42,6 +43,30 @@ class OllamaClientTest(unittest.TestCase):
             self.assertEqual(build_llm_client().base_url, "http://ollama:11434/v1")
 
         self.assertEqual(client.base_url, "http://10.0.0.5:8002/v1")
+
+
+class DeepSeekClientTest(unittest.TestCase):
+    def test_deepseek_uses_its_openai_compatible_api(self) -> None:
+        with llm_env(LLM_PROVIDER="deepseek", DEEPSEEK_API_KEY="sk-prova"):
+            client = build_llm_client()
+
+        self.assertIsInstance(client, OpenAILikeClient)
+        self.assertEqual(client.model_name, "deepseek-flash")
+        self.assertEqual(client.base_url, DEEPSEEK_BASE_URL)
+        self.assertEqual(client.api_key, "sk-prova")
+
+    def test_deepseek_needs_its_key(self) -> None:
+        with llm_env(DEEPSEEK_API_KEY=""), self.assertRaises(SystemExit) as raised:
+            build_llm_client("deepseek", "deepseek-v4-pro")
+        self.assertIn("DEEPSEEK_API_KEY", str(raised.exception.code))
+
+    def test_deepseek_never_thinks_and_ignores_the_env_effort(self) -> None:
+        # Con i tool DeepSeek vuole indietro il reasoning_content, che la memory non conserva: si spegne.
+        # LLM_REASONING_EFFORT del .env è pensato per qwen su Ollama ("none"), DeepSeek non lo accetta.
+        with llm_env(LLM_REASONING_EFFORT="none", DEEPSEEK_API_KEY="sk-prova"):
+            kwargs = generation_kwargs(build_llm_client("deepseek", "deepseek-v4-pro"))
+        self.assertEqual(kwargs, {"max_tokens": MAX_OUTPUT_TOKENS,
+                                  "extra_body": {"thinking": {"type": "disabled"}}})
 
 
 class GenerationKwargsTest(unittest.TestCase):

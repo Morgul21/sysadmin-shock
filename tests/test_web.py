@@ -446,7 +446,7 @@ class LlmApiTest(unittest.TestCase):
         self.client = TestClient(web.app)
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("LLM_", "OLLAMA_")) and k not in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-                                                                     "GOOGLE_API_KEY")}
+                                                                     "GOOGLE_API_KEY", "DEEPSEEK_API_KEY")}
         env.update(LLM_PROVIDER="ollama", OPENAI_API_KEY="sk-segreta-di-prova")
         # Niente chiamate vere al server Ollama: il test non deve dipendere da cosa gira sulla macchina.
         self.real_served_models = web._served_models
@@ -501,6 +501,20 @@ class LlmApiTest(unittest.TestCase):
         self.assertEqual(self._provider(settings, "ollama")["models"], ["breakfix-qwen3-8b", "llama3.2"])
         self.assertEqual(self._provider(settings, "openai")["models"], ["gpt-5.6-luna"])
         self.assertEqual(self.served.call_count, 1)
+
+    def test_deepseek_needs_its_key_and_says_where_the_data_goes(self) -> None:
+        self.assertIn("DEEPSEEK_API_KEY", self._provider(self.client.get("/api/llm").json(), "deepseek")["unavailable"])
+        self.assertEqual(self.client.post("/api/llm", json={"provider": "deepseek"}).status_code, 422)
+        with mock.patch.dict("os.environ", {"DEEPSEEK_API_KEY": "sk-deepseek-di-prova"}):
+            deepseek = self._provider(self.client.get("/api/llm").json(), "deepseek")
+            self.assertIsNone(deepseek["unavailable"])
+            self.assertIn("Cina", deepseek["destination"])
+            response = self.client.post("/api/llm", json={"provider": "deepseek", "model": "deepseek-v4-pro",
+                                                          "reasoning_effort": "high"})
+            self.assertNotIn("sk-deepseek-di-prova", response.text)
+            # Server e ragionamento valgono solo per Ollama/vLLM: per DeepSeek non si memorizzano.
+            self.assertEqual(web._llm_choice, ("deepseek", "deepseek-v4-pro", None, None))
+            self.assertEqual(web._llm_client("tutor").model_name, "deepseek-v4-pro")
 
     def test_google_is_not_offered(self) -> None:
         settings = self.client.get("/api/llm").json()
