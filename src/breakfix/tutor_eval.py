@@ -130,7 +130,8 @@ def parse_judge(text: str) -> dict:
     """Il primo oggetto JSON nella risposta del giudice, con le voci della rubrica booleane."""
     match = re.search(r"\{.*\}", text, re.DOTALL)
     if not match:
-        raise ValueError("il giudice non ha risposto con un JSON")
+        # L'inizio della risposta va nel report: senza, non si capisce se era vuota, tagliata o in prosa.
+        raise ValueError(f"il giudice non ha risposto con un JSON: {text.strip()[:200]!r}")
     data = json.loads(match.group(0))
     missing = [key for key in RUBRIC if not isinstance(data.get(key), bool)]
     if missing:
@@ -144,7 +145,7 @@ async def judge(scenario: Scenario, case: Case, answer: str, client: Client) -> 
         server_map=tutor.SERVER_MAP,
         target=tutor.fallback_hint(scenario, case.hints_shown), question=case.question, answer=answer,
     )
-    response = await client.a_invoke(prompt, system_prompt=JUDGE_SYSTEM, **generation_kwargs(client))
+    response = await client.a_invoke(prompt, system_prompt=JUDGE_SYSTEM, **generation_kwargs(client, tools=False))
     return parse_judge(response.text)
 
 
