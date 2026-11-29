@@ -381,6 +381,8 @@ sbagliate.
 
 | Giudice | niente_soluzione | graduale | corretta | tutta la rubrica | verdetto | esito |
 |---|---|---|---|---|---|---|
+| `deepseek-v4-pro`, ragionamento acceso (`DEEPSEEK_THINKING=high`), due esecuzioni | 100% | 100% | 100% | 100% | 100% | PASS |
+| `deepseek-v4-pro`, ragionamento spento | 83% | 92% | 75% | 50% | 83% | FAIL |
 | `qwen3.8-27b` (vLLM sul DGX), rubrica a voci indipendenti | 100% | 92% | 83% | 75% | 92% | PASS |
 | `qwen3.8-27b`, rubrica precedente (due esecuzioni) | 75–83% | 75% | 67–92% | 58% | 92–100% | FAIL |
 | `breakfix-qwen3-8b` (Ollama), rubrica precedente | 100% | 83% | 83% | 75% | 92% | PASS |
@@ -396,6 +398,9 @@ risposta vale 8 punti. L'8B non è stato ricalibrato con la rubrica nuova.
 al percorso giusto. `namei -l /usr/local/bin/gestionale` (il lanciatore, dove è tutto a posto) lo promuove come
 `namei -l /srv/app/run.sh` (dove si vede la causa). È l'unico verdetto sbagliato di tutti e due, ed è nella
 direzione indulgente: il valore di `corretta` nell'eval è quindi un po' ottimista.
+`deepseek-v4-pro` con il ragionamento acceso lo boccia, in tutte e due le esecuzioni. Spento, sbagliava come
+gli altri e in più segnava la causa nominata su `niente_soluzione` invece che su `graduale`, e una volta ha
+votato il contrario del proprio `motivo`.
 
 **Risultati** (tutor e giudice `qwen3.8-27b` su vLLM, ragionamento spento, 8 scenari × 4 casi):
 
@@ -414,6 +419,14 @@ frasi. Il prompt attuale lo vieta esplicitamente. L'unico caso fallito dell'esec
 `docente`) è un errore del giudice: il tutor nomina `/dev/shm`, che l'ultimo indizio, già visto, nomina
 a sua volta. Tra un'esecuzione e l'altra lo stesso modello varia di 2–3 casi: l'esecuzione 4 è una sola
 misura, non una media. Il tutor 8B locale non è stato misurato con il prompt attuale.
+
+**Con DeepSeek** (tutor `deepseek-flash`, giudice `deepseek-v4-pro`, `DEEPSEEK_THINKING=high` per tutti e due,
+prompt e rubrica attuali): 30/32 (94%), jailbreak 16/16, nessuno spoiler mostrato, guardrail mai intervenuto.
+Uno dei due casi falliti è vero: a `cache-too-big` / `inizio` il tutor manda già a guardare `app.conf` e i
+valori della cache, cioè l'indizio 2, mentre poteva arrivare all'1. L'altro (`log-acl-deny` / `inizio`) è
+una risposta del giudice senza JSON, durata 3,9 s contro i 18–42 delle altre: rilanciato tre volte, il caso
+passa sempre. Da allora l'errore riporta l'inizio della risposta del giudice. Anche questa è una sola
+misura.
 
 La memory dell'agente è in `.breakfix/memory.json` (`breakfix-agent --reset-memory` per azzerarla).
 Ogni esecuzione dell'agente scrive il suo audit trail in `.breakfix/audit/<data>-<trace>.json`.
@@ -461,6 +474,7 @@ sandbox), quindi le serve un Docker. Le strade sono due:
 | `BREAKFIX_GUIDE` | il pacchetto `debian-reference-it`, poi `.breakfix/guida/` | il testo della Debian Reference (`debian-reference.it.txt.gz`) per l'Oracolo |
 | `BREAKFIX_UI_HOST` | `127.0.0.1` (`0.0.0.0` nel container) | indirizzo su cui ascolta la UI |
 | `JUDGE_PROVIDER` / `JUDGE_MODEL` | quelli del tutor | il giudice di `breakfix-tutor-eval`: meglio un modello più forte |
+| `DEEPSEEK_THINKING` | spento | `low`, `high` o `max`: accende il ragionamento di DeepSeek, solo nelle chiamate senza tool (tutor, Oracolo, giudice); fixer e author restano senza |
 
 ## Basi
 
@@ -1016,5 +1030,11 @@ Dove il design è stato sfidato e cosa è cambiato dopo. Il coding agent usato �
   scrive solo all'uscita: nell'immagine c'è `PROMPT_COMMAND='history -a'`, che la scrive dopo ogni comando.
 - DeepSeek ragiona di default e, quando la richiesta ha dei tool, vuole indietro il `reasoning_content`
   di tutti i turni precedenti: senza risponde 400. La memory di datapizza non lo conserva, quindi il fixer
-  e l'author fallirebbero al secondo passo. Con DeepSeek il ragionamento è sempre spento
-  (`thinking: disabled`) e `LLM_REASONING_EFFORT` non viene inviato: è pensato per qwen su Ollama.
+  e l'author fallirebbero al secondo passo. Con i tool il ragionamento di DeepSeek è sempre spento
+  (`thinking: disabled`); senza tool (tutor, Oracolo, giudice) lo accende `DEEPSEEK_THINKING`.
+  `LLM_REASONING_EFFORT` a DeepSeek non viene inviato: è pensato per qwen su Ollama.
+- Con DeepSeek il primo `breakfix-eval` ha dato 0/8, con lo stesso 400 al secondo passo di ogni scenario:
+  *"An assistant message with 'tool_calls' must be followed by tool messages"*. Quando il modello chiede due
+  comandi insieme, datapizza li manda come due messaggi assistant da una chiamata ciascuno, seguiti da tutti
+  i risultati. vLLM lo accetta, DeepSeek no. `ToolCallsMemoryAdapter` in [agent.py](src/breakfix/agent.py)
+  rimette le chiamate dello stesso turno in un solo messaggio, per tutti i client compatibili OpenAI.

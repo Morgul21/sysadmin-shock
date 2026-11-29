@@ -8,6 +8,9 @@ from pathlib import Path
 from unittest import mock
 
 from datapizza.clients.openai_like import OpenAILikeClient
+from datapizza.memory import Memory
+from datapizza.tools import Tool
+from datapizza.type import ROLE, FunctionCallBlock, FunctionCallResultBlock, TextBlock
 
 from breakfix import agent
 from breakfix.agent import (DEEPSEEK_BASE_URL, MAX_OUTPUT_TOKENS, OLLAMA_BASE_URL, build_llm_client,
@@ -67,6 +70,64 @@ class DeepSeekClientTest(unittest.TestCase):
             kwargs = generation_kwargs(build_llm_client("deepseek", "deepseek-v4-pro"))
         self.assertEqual(kwargs, {"max_tokens": MAX_OUTPUT_TOKENS,
                                   "extra_body": {"thinking": {"type": "disabled"}}})
+
+    def test_deepseek_thinks_only_without_tools_and_when_asked(self) -> None:
+        thinking_off = {"thinking": {"type": "disabled"}}
+        with llm_env(DEEPSEEK_API_KEY="sk-prova", DEEPSEEK_THINKING="high"):
+            client = build_llm_client("deepseek", "deepseek-v4-pro")
+            # Giudice, tutor, Oracolo: nessun tool, il reasoning_content non va rimandato.
+            self.assertEqual(generation_kwargs(client, tools=False),
+                             {"max_tokens": MAX_OUTPUT_TOKENS, "reasoning_effort": "high",
+                              "extra_body": {"thinking": {"type": "enabled"}}})
+            # Fixer e author (il default): spento anche se richiesto, altrimenti 400 al secondo passo.
+            self.assertEqual(generation_kwargs(client)["extra_body"], thinking_off)
+        for value in ("", "disabled"):
+            with self.subTest(value), llm_env(DEEPSEEK_API_KEY="sk-prova", DEEPSEEK_THINKING=value):
+                kwargs = generation_kwargs(build_llm_client("deepseek", "deepseek-v4-pro"), tools=False)
+                self.assertEqual(kwargs["extra_body"], thinking_off)
+                self.assertNotIn("reasoning_effort", kwargs)
+
+    def test_other_clients_ignore_deepseek_thinking(self) -> None:
+        with llm_env(DEEPSEEK_THINKING="high"):
+            self.assertEqual(generation_kwargs(build_llm_client("ollama", "m"), tools=False),
+                             {"max_tokens": MAX_OUTPUT_TOKENS})
+
+
+class ParallelToolCallsTest(unittest.TestCase):
+    """Due comandi chiesti insieme: un solo messaggio assistant con tutte e due le chiamate, poi i risultati."""
+
+    def _memory(self) -> Memory:
+        tool = Tool(func=lambda command: "", name="exec_in_sandbox", description="esegue un comando")
+        memory = Memory()
+        memory.add_turn(TextBlock(content="Il gestionale non parte"), role=ROLE.USER)
+        # Come AgentRunner: il testo e le chiamate in due turni, poi un turno per ogni risultato.
+        memory.add_turn(TextBlock(content="Guardo i permessi."), role=ROLE.ASSISTANT)
+        memory.add_turn([FunctionCallBlock(id="c1", arguments={"command": "id app"}, name=tool.name, tool=tool),
+                         FunctionCallBlock(id="c2", arguments={"command": "ls -l /srv"}, name=tool.name, tool=tool)],
+                        role=ROLE.ASSISTANT)
+        memory.add_turn(FunctionCallResultBlock(id="c1", tool=tool, result="uid=1000(app)"), role=ROLE.TOOL)
+        memory.add_turn(FunctionCallResultBlock(id="c2", tool=tool, result="drwx------ app"), role=ROLE.TOOL)
+        return memory
+
+    def test_parallel_calls_are_one_assistant_message(self) -> None:
+        with llm_env(DEEPSEEK_API_KEY="sk-prova"):
+            for client in (build_llm_client("deepseek", "deepseek-v4-pro"), build_llm_client("ollama", "m")):
+                with self.subTest(client.model_name):
+                    messages = client._memory_to_contents("sistema", None, self._memory())
+                    self.assertEqual([m["role"] for m in messages], ["system", "user", "assistant", "tool", "tool"])
+                    self.assertEqual(messages[2]["content"], "Guardo i permessi.")
+                    self.assertEqual([c["id"] for c in messages[2]["tool_calls"]], ["c1", "c2"])
+                    self.assertEqual([m["tool_call_id"] for m in messages[3:]], ["c1", "c2"])
+
+    def test_a_single_call_without_text_is_unchanged(self) -> None:
+        tool = Tool(func=lambda command: "", name="exec_in_sandbox", description="esegue un comando")
+        memory = Memory()
+        memory.add_turn([FunctionCallBlock(id="c1", arguments={"command": "id"}, name=tool.name, tool=tool)],
+                        role=ROLE.ASSISTANT)
+        memory.add_turn(FunctionCallResultBlock(id="c1", tool=tool, result="uid=0"), role=ROLE.TOOL)
+        messages = build_llm_client("ollama", "m")._memory_to_contents(None, None, memory)
+        self.assertEqual([(m["role"], m.get("tool_call_id")) for m in messages], [("assistant", None), ("tool", "c1")])
+        self.assertEqual(len(messages[0]["tool_calls"]), 1)
 
 
 class GenerationKwargsTest(unittest.TestCase):

@@ -378,7 +378,7 @@ async def ask(question: str, client: Client, *, box: Box | None = None, index: I
         try:
             agent = Agent(name="oracolo", client=client, max_steps=1, system_prompt=SYSTEM_PROMPT.format(
                 target=TARGET, max_commands=MAX_COMMANDS, source=SOURCE_NAME, preview=preview()))
-            result = await AgentRunner().a_run(agent, message, **generation_kwargs(client))
+            result = await AgentRunner().a_run(agent, message, **generation_kwargs(client, tools=False))
             raw = result.final_step.text if result.final_step else ""
             commands, source, note, explanation = parse(raw or "")
             # Docker è bloccante: in un thread, come gli eval, per non fermare la UI.

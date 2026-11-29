@@ -22,6 +22,7 @@ from datapizza.agents import Agent
 from datapizza.agents.runner import AgentRunner, AgentRunnerResult
 from datapizza.clients.factory import ClientFactory
 from datapizza.clients.openai_like import OpenAILikeClient
+from datapizza.clients.openai_like.memory_adapter import OpenAILikeMemoryAdapter
 from datapizza.core.clients.client import Client
 from datapizza.memory import Memory
 from datapizza.tools.mcp_client import MCPClient
@@ -95,16 +96,23 @@ REASONING_EFFORT_ATTR = "breakfix_reasoning_effort"
 DEEPSEEK_ATTR = "breakfix_deepseek"
 # DeepSeek ragiona di default e, quando la richiesta ha dei tool, vuole indietro il reasoning_content di
 # tutti i turni precedenti, altrimenti risponde 400. La memory di datapizza non lo conserva: al secondo
-# passo del fixer (o dell'author) la chiamata fallirebbe. Per questo il ragionamento è spento sempre.
+# passo del fixer (o dell'author) la chiamata fallirebbe. Per questo con i tool il ragionamento è spento
+# sempre; senza tool (tutor, Oracolo, giudice) lo accende DEEPSEEK_THINKING (low, high, max).
 DEEPSEEK_EXTRA_BODY = {"thinking": {"type": "disabled"}}
 
 
-def generation_kwargs(client: Client | None = None) -> dict:
-    """Parametri di generazione passati al client a ogni chiamata del modello."""
+def generation_kwargs(client: Client | None = None, tools: bool = True) -> dict:
+    """Parametri di generazione passati al client a ogni chiamata del modello.
+
+    tools=False solo per le chiamate che non passano tool al modello: lì DeepSeek può ragionare.
+    Il default è il caso sicuro: chi si dimentica di indicarlo ha il ragionamento spento, non un 400.
+    """
     kwargs = {"max_tokens": MAX_OUTPUT_TOKENS}
     if getattr(client, DEEPSEEK_ATTR, False):
-        # Niente reasoning_effort: quello del .env (es. "none" per qwen) DeepSeek non lo conosce,
-        # e con il ragionamento spento non servirebbe comunque.
+        # Il reasoning_effort del .env (es. "none" per qwen) DeepSeek non lo conosce: ha il suo, DEEPSEEK_THINKING.
+        effort = os.getenv("DEEPSEEK_THINKING", "").strip().lower()
+        if effort and effort != "disabled" and not tools:
+            return {**kwargs, "reasoning_effort": effort, "extra_body": {"thinking": {"type": "enabled"}}}
         return {**kwargs, "extra_body": DEEPSEEK_EXTRA_BODY}
     # Es. "none" per qwen3:8b su Ollama: è un modello ibrido che altrimenti ragiona prima di ogni
     # risposta (su CPU 37 s invece di 5 s per una riga). Vale solo per Ollama/vLLM (chat completions):
@@ -119,6 +127,29 @@ def generation_kwargs(client: Client | None = None) -> dict:
     return kwargs
 
 
+class ToolCallsMemoryAdapter(OpenAILikeMemoryAdapter):
+    """Le chiamate in parallelo di un turno in un solo messaggio, come vuole l'API chat completions.
+
+    datapizza divide un turno con più chiamate a tool in più messaggi assistant da una chiamata
+    ciascuno, seguiti da tutti i risultati: assistant(1), assistant(2), tool(1), tool(2). vLLM lo
+    accetta, DeepSeek no (400: "An assistant message with 'tool_calls' must be followed by tool
+    messages"). Qui i messaggi assistant consecutivi con tool_calls tornano uno solo, insieme al
+    testo che il modello ha scritto prima delle chiamate (datapizza lo salva in un turno a parte).
+    """
+
+    def memory_to_messages(self, memory=None, system_prompt=None, input=None) -> list[dict]:
+        merged: list[dict] = []
+        for message in super().memory_to_messages(memory, system_prompt, input):
+            previous = merged[-1] if merged else None
+            if (previous is not None and message["role"] == previous["role"] == "assistant"
+                    and message.get("tool_calls") and isinstance(previous.get("content"), str)):
+                previous["tool_calls"] = previous.get("tool_calls", []) + message["tool_calls"]
+                previous["content"] = previous["content"] or message.get("content") or ""
+            else:
+                merged.append(message)
+        return merged
+
+
 def build_llm_client(provider: str | None = None, model: str | None = None, base_url: str | None = None,
                      reasoning_effort: str | None = None):
     """Il client del modello: da LLM_PROVIDER / LLM_MODEL, oppure da argomenti (es. il giudice degli eval).
@@ -127,6 +158,8 @@ def build_llm_client(provider: str | None = None, model: str | None = None, base
     LLM_REASONING_EFFORT (es. quelli scelti nella pagina). reasoning_effort "" = non inviarlo.
     """
     client = _build_llm_client(provider, model, base_url)
+    if isinstance(client, OpenAILikeClient):
+        client.memory_adapter = ToolCallsMemoryAdapter()
     if reasoning_effort is not None:
         # Il client va ovunque (tutor, Oracolo, fixer): così generation_kwargs lo trova senza altri argomenti.
         setattr(client, REASONING_EFFORT_ATTR, reasoning_effort)
