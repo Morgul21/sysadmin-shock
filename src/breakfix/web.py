@@ -432,8 +432,11 @@ def tutor_conversation() -> list[dict[str, Any]]:
 # riavvio torna quella del .env. Gli eval e la CLI usano sempre il .env, così i numeri del README
 # restano riproducibili.
 
-PROVIDERS = {"ollama": "Ollama o vLLM", "openai": "OpenAI", "anthropic": "Anthropic"}
-CLIENT_MODULES = {"openai": "datapizza.clients.openai", "anthropic": "datapizza.clients.anthropic"}
+PROVIDERS = {"ollama": "Ollama o vLLM", "openai": "OpenAI", "anthropic": "Anthropic", "deepseek": "DeepSeek"}
+CLIENT_MODULES = {"openai": "datapizza.clients.openai", "anthropic": "datapizza.clients.anthropic",
+                  "deepseek": "datapizza.clients.openai_like"}
+# Dove stanno i server, quando conta per chi sceglie: lo si dice prima di confermare.
+PROVIDER_LOCATIONS = {"deepseek": "con server in Cina"}
 MODEL_NAME = re.compile(r"[\w.:/@-]{1,100}")
 
 # Proposti nel menu "Ragionamento". Quali valgono dipende dal modello (qwen3.8-flash-next rifiuta
@@ -518,7 +521,8 @@ def _unavailable(provider: str) -> str | None:
 def _destination(provider: str) -> str:
     """Dove vanno domanda e comandi con questo provider: lo dice la pagina, prima di scegliere."""
     if provider != "ollama":
-        return f"al provider cloud {PROVIDERS[provider]}: domanda e comandi escono dal PC"
+        where = f", {PROVIDER_LOCATIONS[provider]}" if provider in PROVIDER_LOCATIONS else ""
+        return f"al provider cloud {PROVIDERS[provider]}{where}: domanda e comandi escono dal PC"
     parts = urlsplit(_base_url())
     host = parts.hostname or "?"
     local = host in ("localhost", "127.0.0.1", "host.docker.internal")
