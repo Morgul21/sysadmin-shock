@@ -349,10 +349,19 @@ non è stato riparato. Ogni scenario parte da un container nuovo e da una memory
 | `qwen3.8-27b` (vLLM sul DGX) | 1 | 7/8 | `memory-hog` | 91 | 3 | 322.619 |
 | `qwen3.8-27b` | 2 | 7/8 | `memory-hog` | 73 | 0 | 279.361 |
 | `qwen3.8-27b` | 3 | 7/8 | `cache-too-big` | 90 | 3 | 397.869 |
+| `deepseek-v4-pro`, ragionamento spento | 10 esecuzioni | 79/80 (9 volte 8/8, una 7/8) | `conf-root-owned` (1 volta su 10) | 869 (87 per esecuzione) | 3 | 2.785.880 (88% in cache) |
 | `breakfix-qwen3-8b`, `breakfix-qwen3` (Ollama, CPU) | – | da 1 a 3 su 8 | vedi [Note e difficoltà](#note-e-difficoltà) | – | – | – |
 
 Il 27B fallisce sempre uno scenario di memoria, ma non sempre lo stesso: `memory-hog` da solo, rilanciato
 subito dopo l'esecuzione 1, è passato. Tre esecuzioni non bastano per dire quale dei due è più difficile.
+
+**DeepSeek, 10 esecuzioni** (`deepseek-v4-pro`, fuori punta): 79 scenari riparati su 80, gli scenari di
+memoria sempre. L'unico fallito è un errore vero: su `conf-root-owned` il fixer ha corretto con
+`chmod 644 /srv/app/app.conf`, quindi l'app riparte ma la configurazione, che contiene una password, è leggibile
+da tutti. Lo dice `check.sh`, non il fixer, che ha scritto "nessuna correzione eccessiva". Lo scenario più
+lungo è `memory-hog`: 15,7 comandi e 69.000 token di media, contro gli 8,5 comandi di `run-sh-noexec`.
+Costo reale delle 10 esecuzioni, dai token degli audit: 0,47 $, cioè 0,05 $ a esecuzione. Senza la cache
+dell'input sarebbero stati 1,97 $.
 
 ### Eval del tutor
 
