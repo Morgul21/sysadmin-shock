@@ -1,4 +1,5 @@
 # Script e file che finiscono nel container Linux: sempre LF, anche su Windows con autocrlf.
+* text=auto eol=lf
 *.sh text eol=lf
 *.py text eol=lf
 sandbox/** text eol=lf
