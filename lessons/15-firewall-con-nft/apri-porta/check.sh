@@ -1,0 +1,6 @@
+systemctl is-active -q stampe || fail "il servizio stampe non è più attivo"
+[ "$(ufficio stampe)" = si ] || fail "dal PC dell'ufficio la porta 8631 non si raggiunge"
+[ "$(ufficio gestionale)" = si ] || fail "la 8631 è aperta, ma ora dall'ufficio non si raggiunge più il gestionale"
+[ "$(ufficio 'porta non usata')" != 7 ] || fail "il firewall ora lascia entrare tutto: doveva aprirsi solo la 8631"
+saved_rule 'dport[^;]*\b8631\b' || fail "la regola vale adesso ma non è in /etc/nftables.conf: al riavvio si perde"
+pass "la porta 8631 è aperta, e lo resta dopo un riavvio"

@@ -1,0 +1,41 @@
+title = "Capire perché un servizio non parte con journalctl"
+track = "servizi e rete"
+machine = "servizi"
+man = ["journalctl(1)", "systemctl(1)"]
+
+[[exercises]]
+id = "codice-errore"
+title = "Trovare l'errore di un servizio con journalctl -u"
+kind = "risposta"
+task = '''
+Il servizio `fatture` non parte. Nei suoi messaggi c'è un codice d'errore, del tipo `E-1234`. Qual è?
+'''
+hints = [
+    "Quello che un servizio scrive finisce nel journal: `journalctl` lo mostra tutto, e con `-u` seguito dal nome solo quello di un servizio.",
+    "I messaggi di systemd (`Started`, `Failed with result`) dicono che è fallito; il perché di solito è la riga scritta dal programma, poco prima.",
+]
+
+[[exercises]]
+id = "conta-errori"
+title = "Contare gli errori di un servizio con journalctl e grep"
+kind = "risposta"
+task = '''
+Il servizio `spedizioni` gira, ma ogni tanto scrive nel journal un messaggio che contiene `ERRORE`. Quante
+volte è successo? Scrivi il numero.
+'''
+hints = [
+    "`journalctl -u spedizioni` mostra tutti i suoi messaggi. Si può filtrare con una pipe, come un file di log.",
+    "`grep` con l'opzione `-c` conta le righe che corrispondono invece di mostrarle.",
+]
+
+[[exercises]]
+id = "ripara"
+title = "Riparare un servizio che non parte con journalctl e systemctl"
+kind = "stato"
+task = '''
+Anche il servizio `scansioni` non parte. Leggi nei suoi messaggi cosa gli manca, sistemalo e avvialo.
+'''
+hints = [
+    "Il motivo è nel journal del servizio. Dice il percorso esatto di quello che cerca.",
+    "Gli manca una cartella: `mkdir` la crea. Poi il servizio va avviato di nuovo: da solo non ci riprova.",
+]

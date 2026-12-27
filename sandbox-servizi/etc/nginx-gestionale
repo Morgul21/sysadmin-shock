@@ -1,0 +1,9 @@
+# Il sito che aprono gli uffici: nginx riceve sulla porta 80 e passa la richiesta al gestionale web.
+server {
+    listen 80;
+    server_name gestionale;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+    }
+}

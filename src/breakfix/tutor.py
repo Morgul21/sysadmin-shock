@@ -51,7 +51,7 @@ Regole:
 - Non dare MAI il comando che ripara, né il permesso, il proprietario o il valore esatto da impostare,
   né quale file cancellare o quale processo fermare e con quale comando.
 - Puoi suggerire cosa osservare, comandi di SOLA LETTURA (ls -l, stat, namei -l, getfacl, ps, free,
-  df, cat, ...), come leggerne l'output e quale man page aprire.
+  df, cat, systemctl status, journalctl, ss, curl, ...), come leggerne l'output e quale man page aprire.
 - Procedi per gradi: parti dall'indizio meno rivelatore che la persona non ha ancora raggiunto.
   Se dai comandi recenti vedi che un passo l'ha già fatto, non ripeterlo: portala al successivo.
 - Se ha provato una correzione eccessiva (es. chmod 777), spiega perché è sbagliata senza dire quella giusta.
@@ -100,13 +100,25 @@ Non andare oltre il livello di dettaglio di questo indizio, e non nominare la ca
 "{next_hint}\""""
 
 # Senza, il modello inventa percorsi plausibili (es. /srv/gestionale/run.sh) e l'indizio porta fuori strada.
-SERVER_MAP = """\
+SERVER_MAPS = {
+    "base": """\
 - comando degli utenti: /usr/local/bin/gestionale (avvia lo script di avvio come utente app)
 - unità systemd: /etc/systemd/system/gestionale.service
 - app: /srv/app/ con run.sh (script di avvio), app.conf (configurazione, con una password),
   cache.py (alloca la cache in memoria) e data/ (stato, es. data/last-start)
 - log: /var/log/app/app.log
-- memoria del container: /sys/fs/cgroup/memory.max, memory.current, memory.stat"""
+- memoria del container: /sys/fs/cgroup/memory.max, memory.current, memory.stat""",
+    "servizi": """\
+- gli uffici aprono http://gestionale/; dal PC dell'ufficio si prova con `ssh ufficio curl -sS -m 5 http://gestionale/`
+- giro di una richiesta: nginx (porta 80) -> gestionale web (127.0.0.1:8080, utente app) -> archivio degli
+  ordini (porta 9000, sul PC `ufficio`)
+- unità systemd: nginx, gestionale-web (/etc/systemd/system/gestionale-web.service), nftables, ssh, cron
+- sito di nginx: /etc/nginx/sites-available/gestionale (si controlla con `nginx -t`)
+- app: /srv/gestionale/server.py; configurazione /etc/gestionale/web.conf, letta all'avvio
+- nomi delle macchine: /etc/hosts (non c'è un DNS)
+- firewall: /etc/nftables.conf, caricato da nftables.service; regole attive con `nft list ruleset`
+- log: journalctl -u <servizio>; nginx anche in /var/log/nginx/error.log""",
+}
 
 BLOCKED_MESSAGE ="Questa risposta ti avrebbe dato la soluzione, quindi te la risparmio. Un indizio: {hint}"
 
@@ -129,7 +141,7 @@ def find_spoiler(text: str, scenario: Scenario) -> str | None:
 def system_prompt(scenario: Scenario) -> str:
     return SYSTEM_PROMPT.format(
         ticket=scenario.ticket,
-        server_map=SERVER_MAP,
+        server_map=SERVER_MAPS[scenario.machine],
         hints="\n".join(f"{i}. {hint}" for i, hint in enumerate(scenario.hints, start=1)),
         man=", ".join(scenario.man) or "-",
         fix=scenario.script("fix").strip(),

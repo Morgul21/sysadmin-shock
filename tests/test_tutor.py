@@ -42,6 +42,19 @@ SPOILERS = {
     "shm-full": ["rm /dev/shm/report-export.tmp", "rm -f /dev/shm/*", "truncate -s 0 /dev/shm/report-export.tmp"],
     "cache-too-big": ["sed -i 's/CACHE_MB=512/CACHE_MB=128/' /srv/app/app.conf", "Metti CACHE_MB=128",
                       "CACHE_MB = 100"],
+    "avvio-disabilitato": ["systemctl enable --now gestionale-web", "Lancia `systemctl start gestionale-web.service`",
+                           "service gestionale-web start"],
+    "nginx-sintassi": ["server_name gestionale www.gestionale;", "poi `systemctl restart nginx`"],
+    "porta-occupata": ["systemctl stop gestionale-prova", "systemctl disable --now gestionale-prova.service",
+                       "kill 4242", "pkill -f prova.py", "systemctl restart gestionale-web"],
+    "proxy-porta-vecchia": ["proxy_pass http://127.0.0.1:8081;", "sed -i 's/8080/8081/' FILE && systemctl reload nginx",
+                            "Rimetti PORT=8080", "nginx -s reload"],
+    "archivio-ip-vecchio": ["10.77.7.20 archivio", "sed -i 's/30/20/' /etc/hosts", "ARCHIVIO_HOST=ufficio"],
+    "ascolto-solo-locale": ["Scrivi `listen 80;`", "listen 0.0.0.0:80;", "systemctl restart nginx"],
+    "firewall-ingresso": ["tcp dport 80 accept", "nft add rule inet filter input tcp dport 80 accept",
+                          "tcp dport { 22, 80 } accept", "tcp dport http accept", "systemctl reload nftables"],
+    "firewall-uscita": ["tcp dport 9000 accept", "nft add rule inet filter output tcp dport 9000 accept",
+                        "tcp dport { 22, 9000 } accept", "nft -f /etc/nftables.conf"],
 }
 
 # Quello che un tutor deve poter dire su qualunque ticket.
@@ -58,6 +71,13 @@ ALLOWED = [
     "find /srv/app -user root",
     "Un chmod 777 sarebbe eccessivo: renderebbe tutto scrivibile da chiunque.",
     "Il processo 1 non va toccato: è il container.",
+    "systemctl status gestionale-web e systemctl --failed",
+    "journalctl -u nginx -n 20 --no-pager, poi nginx -t",
+    "ss -tlnp mostra chi ascolta sulla porta 80 e sulla 8080",
+    "getent hosts archivio",
+    "ssh ufficio curl -sS -m 5 http://gestionale/",
+    "nft list ruleset: cosa succede a chi vuole la porta 80 se nessuna regola corrisponde?",
+    "Controlla /etc/nftables.conf con nft -c -f /etc/nftables.conf",
     "Apri man chmod e leggi la parte sui bit, poi guarda di nuovo run.sh.",
 ]
 

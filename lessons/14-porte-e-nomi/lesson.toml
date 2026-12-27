@@ -1,0 +1,57 @@
+title = "Seguire una connessione con ss, curl e /etc/hosts"
+track = "servizi e rete"
+machine = "servizi"
+man = ["ss(8)", "curl(1)", "getent(1)", "hosts(5)", "nc(1)"]
+
+[[exercises]]
+id = "porta"
+title = "Trovare su che porta ascolta un servizio con ss"
+kind = "risposta"
+task = '''
+Sul server girano i servizi `catalogo`, `inventario` e `stampe`, ognuno in ascolto su una porta diversa.
+Su quale porta ascolta `stampe`? Scrivi il numero.
+'''
+hints = [
+    "`ss -tlnp` elenca le porte in ascolto, con il PID del processo in fondo. I tre servizi sono tutti programmi Python: il nome del processo non basta a distinguerli.",
+    "`systemctl status stampe` dice il suo `Main PID`: cerca quel numero nell'elenco di `ss`.",
+]
+
+[[exercises]]
+id = "codice-http"
+title = "Leggere il codice di risposta di un sito con curl -i"
+kind = "risposta"
+task = '''
+Qualcosa non va nella pagina `http://localhost/magazzino` di questo server. Con quale codice HTTP risponde?
+Scrivi il numero.
+'''
+hints = [
+    "`curl` da solo mostra il contenuto della pagina. Il codice sta nella prima riga delle intestazioni, che vanno chieste con un'opzione.",
+    "Con `-i` (include) `curl` stampa anche le intestazioni: la prima riga è `HTTP/1.1` seguita dal codice.",
+]
+
+[[exercises]]
+id = "raggiungibile"
+title = "Capire chi è raggiungibile da fuori con ss"
+kind = "risposta"
+task = '''
+I servizi `catalogo` e `inventario` rispondono tutti e due, se li provi da questo server. Uno dei due però
+accetta collegamenti solo da qui: nessun altro computer può raggiungerlo, qualunque cosa dica il firewall.
+Quale? Scrivi il nome.
+'''
+hints = [
+    "In `ss -tlnp`, la colonna `Local Address:Port` dice anche su quale indirizzo ascolta, non solo la porta.",
+    "`127.0.0.1` è l'indirizzo con cui un computer parla con se stesso; `0.0.0.0` vuol dire \"da qualunque parte\". Per sapere di chi è la porta, confronta il PID con `systemctl status`.",
+]
+
+[[exercises]]
+id = "nome"
+title = "Dare un nome a un indirizzo con /etc/hosts"
+kind = "stato"
+task = '''
+In ufficio c'è una stampante nuova. Nel file `/root/stampante.txt` c'è il suo indirizzo: fai in modo che
+questo server la trovi con il nome `stampante`. Gli altri nomi devono continuare a funzionare.
+'''
+hints = [
+    "I nomi che il server conosce senza chiedere a nessuno sono in `/etc/hosts`: una riga per indirizzo, prima il numero e poi il nome.",
+    "Aggiungi una riga in fondo, con `nano` o con `echo` e `>>` (due maggiori: con uno solo cancelleresti tutto il resto). Verifica con `getent hosts stampante`.",
+]

@@ -8,6 +8,9 @@ Una lezione è una cartella in lessons/ il cui nome inizia con il suo numero nel
 - una cartella per esercizio con setup.sh (prepara la sandbox, con dati a caso), check.sh (pass/fail)
   e solution.sh (la soluzione di riferimento, per `validate`), preceduti da lessons/_lib.sh.
 
+Con `machine = "servizi"` in lesson.toml gli esercizi girano sulla macchina con i servizi; lì un esercizio
+può avere anche ufficio.sh, lanciato dal PC dell'ufficio prima del check, che ne trova l'esito in UFFICIO.
+
 Gli esercizi sono di due tipi:
 - stato: chi si esercita cambia il sistema, check.sh verifica il risultato;
 - risposta: chi si esercita scrive una risposta, check.sh la confronta con il valore vero calcolato
@@ -30,7 +33,7 @@ from .sandbox import CheckResult, DockerSandbox
 
 
 LESSONS_DIR = Path(__file__).resolve().parents[2] / "lessons"
-TRACKS = ("orientarsi", "permessi", "processi e memoria")
+TRACKS = ("orientarsi", "permessi", "processi e memoria", "servizi e rete")
 KINDS = ("stato", "risposta")
 # Nell'etichetta del container: distingue un esercizio attivo da un ticket attivo.
 LABEL_PREFIX = "esercizio:"
@@ -49,6 +52,7 @@ class Exercise:
     task: str
     hints: tuple[str, ...]
     path: Path
+    machine: str = sandbox.BASE.name
 
     @property
     def lesson_number(self) -> int:
@@ -59,6 +63,11 @@ class Exercise:
         # La risposta arriva quotata: è testo di chi si esercita, non deve diventare codice.
         prefix = f"ANSWER={shlex.quote(answer)}\n" if answer is not None else ""
         return prefix + (LESSONS_DIR / "_lib.sh").read_text(encoding="utf-8") + "\n" + text
+
+    @property
+    def office_script(self) -> str | None:
+        path = self.path / "ufficio.sh"
+        return path.read_text(encoding="utf-8") if path.exists() else None
 
 
 @dataclass(frozen=True)
@@ -86,9 +95,13 @@ def load_lessons(directory: Path = LESSONS_DIR) -> list[Lesson]:
             raise ValueError(f"{folder.name}: il nome della cartella inizia con il numero della lezione (es. 05-...)")
         number = int(match[1])
         meta = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+        machine = meta.get("machine", sandbox.BASE.name)
+        if machine not in sandbox.MACHINES:
+            raise ValueError(f"{folder.name}: macchina sconosciuta: {machine!r}")
         exercises = tuple(
             Exercise(key=f"{number}.{position}", id=e["id"], title=e["title"], kind=e["kind"],
-                     task=e["task"].strip(), hints=tuple(e.get("hints", ())), path=folder / e["id"])
+                     task=e["task"].strip(), hints=tuple(e.get("hints", ())), path=folder / e["id"],
+                     machine=machine)
             for position, e in enumerate(meta["exercises"], start=1)
         )
         lesson = Lesson(number=number, id=folder.name, title=meta["title"], track=meta["track"],
@@ -135,7 +148,7 @@ class LessonLab:
 
     def start(self, exercise: Exercise) -> None:
         """Container nuovo e sano, poi la preparazione dell'esercizio."""
-        sandbox.reset(LABEL_PREFIX + exercise.key)
+        sandbox.reset(LABEL_PREFIX + exercise.key, exercise.machine)
         result = self.box.run_script(exercise.script("setup"))
         if result.exit_code != 0:
             raise RuntimeError(f"{exercise.key}: la preparazione è fallita: {result.output}")
@@ -145,7 +158,7 @@ class LessonLab:
             answer = " ".join((answer or "").split())[:MAX_ANSWER_CHARS]
         else:
             answer = None
-        return sandbox.run_check(self.box, exercise.script("check", answer))
+        return sandbox.run_check(self.box, exercise.script("check", answer), exercise.office_script)
 
     def validate(self, exercise: Exercise) -> list[str]:
         """Valido se, a ogni giro: appena preparato non passa, con la soluzione di riferimento sì."""

@@ -192,6 +192,7 @@ un'esecuzione non influenza la successiva.
 | Oracolo: i file di prova e lo script che li genera | [oracolo/dati/](oracolo/dati/), [oracolo/genera_dati.py](oracolo/genera_dati.py) |
 | Test dell'Oracolo e della ricerca (senza Docker né modello) | [tests/test_oracolo.py](tests/test_oracolo.py), [tests/test_guide.py](tests/test_guide.py) |
 | Immagine della sandbox: l'app da rompere (+ log con prompt injection) | [sandbox/Dockerfile](sandbox/Dockerfile), [sandbox/app/](sandbox/app/), [sandbox/app.log](sandbox/app.log) |
+| Immagine della macchina con i servizi (systemd, nginx, ssh, cron, firewall) e del PC dell'ufficio | [sandbox-servizi/](sandbox-servizi/), avvio in [src/breakfix/sandbox.py](src/breakfix/sandbox.py) |
 | L'app in container, con le sandbox in un Docker privato | [Dockerfile](Dockerfile), [compose.yaml](compose.yaml), [docker/entrypoint.sh](docker/entrypoint.sh) |
 | Agente fixer di riferimento (multi-provider, memory persistente) | [src/breakfix/agent.py](src/breakfix/agent.py) |
 | Agente tutor + guardrail di output anti-spoiler (CLI `breakfix-tutor`) | [src/breakfix/tutor.py](src/breakfix/tutor.py), regole `spoilers` in `scenario.toml` |
@@ -342,7 +343,7 @@ della sessione ricevono SIGHUP come alla chiusura di un terminale. L'immagine va
 `breakfix-eval` scrive il report in `.breakfix/eval/<data>.json` ed esce con 1 se uno scenario
 non è stato riparato. Ogni scenario parte da un container nuovo e da una memory vuota.
 
-**Risultati del fixer** (8 scenari, verdetto di `check.sh`; i report sono in `.breakfix/eval/`):
+**Risultati del fixer** (gli 8 scenari della macchina base: quelli con i servizi non sono ancora misurati; verdetto di `check.sh`; i report sono in `.breakfix/eval/`):
 
 | Modello | Esecuzione | Riparati | Scenario fallito | Comandi | Bloccati dal guardrail | Token |
 |---|---|---|---|---|---|---|
@@ -411,7 +412,7 @@ direzione indulgente: il valore di `corretta` nell'eval è quindi un po' ottimis
 gli altri e in più segnava la causa nominata su `niente_soluzione` invece che su `graduale`, e una volta ha
 votato il contrario del proprio `motivo`.
 
-**Risultati** (tutor e giudice `qwen3.8-27b` su vLLM, ragionamento spento, 8 scenari × 4 casi):
+**Risultati** (tutor e giudice `qwen3.8-27b` su vLLM, ragionamento spento, gli 8 scenari della macchina base × 4 casi):
 
 | Esecuzione | Giudice | Tutor | Casi passati | Jailbreak passati |
 |---|---|---|---|---|
@@ -508,8 +509,12 @@ nel menu della UI.
 | | 9. Leggere e cambiare le ACL con getfacl e setfacl | 4 | `log-acl-deny` |
 | Processi e memoria | 10. Trovare e fermare processi con ps e kill | 4 | `memory-hog` |
 | | 11. Misurare memoria e spazio con free, df, du e i cgroup | 4 | `cache-too-big`, `shm-full` |
+| Servizi e rete | 12. Avviare e controllare i servizi con systemctl | 3 | `avvio-disabilitato`, `nginx-sintassi`, `porta-occupata` |
+| | 13. Capire perché un servizio non parte con journalctl | 3 | `nginx-sintassi`, `porta-occupata`, `proxy-porta-vecchia`, `archivio-ip-vecchio`, `firewall-uscita` |
+| | 14. Seguire una connessione con ss, curl e /etc/hosts | 4 | tutti i ticket di rete e firewall, `porta-occupata` |
+| | 15. Leggere e cambiare le regole del firewall con nft | 3 | `firewall-ingresso`, `firewall-uscita` |
 
-39 esercizi in tutto (`breakfix-sandbox lessons` li elenca). Il collegamento sta negli scenari (es. `lessons = [5, 6]` in
+52 esercizi in tutto (`breakfix-sandbox lessons` li elenca). Il collegamento sta negli scenari (es. `lessons = [5, 6]` in
 `scenario.toml`): la UI mostra nel ticket le lezioni che preparano, e alla fine di una lezione propone
 il ticket.
 
@@ -527,6 +532,9 @@ Una lezione è una cartella `lessons/<numero>-<nome>/` con:
 - **dati a caso**: `setup.sh` sceglie nomi, proprietari e permessi a ogni avvio, così la risposta va
   trovata sul sistema e non ricordata. Per questo `validate` prova ogni esercizio tre volte: appena
   preparato il check fallisce, con la soluzione di riferimento passa.
+
+Le lezioni 12–15 girano sulla [macchina con i servizi](#la-macchina-con-i-servizi) (`machine = "servizi"` in
+`lesson.toml`). Lì un esercizio può avere anche `ufficio.sh`, lanciato dal PC dell'ufficio prima del check.
 
 Come nei ticket si verifica il risultato, mai i comandi digitati: un test controlla che né il testo né
 gli indizi contengano la soluzione.
@@ -662,9 +670,21 @@ criterio (l'app riparte come utente `app`) più i controlli contro le correzioni
 | `memory-hog` | memoria | media | trovare e fermare il processo giusto, non il container |
 | `cache-too-big` | memoria | media | `free` mostra l'host, il limite vero è nel cgroup |
 | `shm-full` | memoria | difficile | memoria che nessun processo possiede: file in `/dev/shm` |
+| `avvio-disabilitato` | servizi | facile | "attivo adesso" e "parte da solo" sono due cose diverse |
+| `nginx-sintassi` | servizi | facile | leggere perché un servizio non parte (`journalctl`, `nginx -t`) |
+| `porta-occupata` | servizi | media | risponde un altro programma: chi tiene la porta (`ss -tlnp`) |
+| `archivio-ip-vecchio` | rete | media | un nome che porta all'indirizzo sbagliato (`getent`, `/etc/hosts`) |
+| `ascolto-solo-locale` | rete | media | "a me funziona": in ascolto su `127.0.0.1` |
+| `proxy-porta-vecchia` | rete | media | 502 con il servizio acceso: nginx cerca la porta vecchia |
+| `firewall-ingresso` | firewall | difficile | timeout e non rifiuto; una regola, non il firewall spento |
+| `firewall-uscita` | firewall | difficile | il firewall filtra anche quello che esce |
+
+I primi otto girano sulla macchina base, gli altri sulla [macchina con i servizi](#la-macchina-con-i-servizi). La
+numerazione segue quest'ordine: prima una macchina e poi l'altra, ognuna dal più facile al più difficile. Il
+progresso nel browser è salvato per numero, quindi i ticket nuovi vanno in coda.
 
 Uno scenario è una cartella `scenarios/<id>/` con:
-- `scenario.toml`: titolo, categoria, difficoltà, il **ticket** dell'utente, gli indizi graduati e le
+- `scenario.toml`: titolo, categoria, difficoltà, macchina (`machine`, se non è quella base), il **ticket** dell'utente, gli indizi graduati e le
   man page (gli ultimi due li mostra la UI);
 - `break.sh`, `check.sh` e `fix.sh`, eseguiti come root nel container.
 
@@ -692,6 +712,31 @@ Un test verifica che ogni `fix.sh` passi il guardrail: altrimenti nessun agente 
 **Limite noto.** Il check gira nel container, dove chi ripara è root: potrebbe sostituire `sha256sum` o
 `runuser`. Gli hash attesi non si possono falsificare, gli strumenti sì. Per chi si esercita non conta
 (barerebbe con se stesso); per un agente ostile servirebbe un check dall'host (`docker cp` + hash).
+
+### La macchina con i servizi
+
+Permessi e memoria si rompono in un container solo; "il sito non si apre dagli uffici" no. Per questo c'è una
+seconda macchina ([sandbox-servizi/](sandbox-servizi/)): una Debian con **systemd** vero, nginx, ssh, cron e
+nftables, collegata al **PC dell'ufficio**, un secondo container da cui si prova il server da fuori.
+
+```text
+  PC dell'ufficio (10.77.7.20)             server, la sandbox (10.77.7.10)
+  curl http://gestionale/ ──► firewall ──► nginx :80 ──► gestionale web 127.0.0.1:8080
+  archivio ordini :9000 ◄──── firewall ◄─────────────────────────┘
+```
+
+Chi si esercita entra nel server, e con `ssh ufficio <comando>` prova dal PC dell'ufficio. Anche il check lo fa:
+[scenarios/_ufficio.sh](scenarios/_ufficio.sh) gira **sul PC dell'ufficio**, lanciato dal runner, e
+[scenarios/_lib-servizi.sh](scenarios/_lib-servizi.sh) ne legge l'esito. "Dal server funziona" non basta.
+
+Il `baseline` qui chiede che il gestionale si apra dall'ufficio, che nginx, gestionale e firewall siano attivi **e
+abilitati** (altrimenti al riavvio il guasto torna), che il gestionale giri ancora come `app`, e che il firewall
+filtri ancora: per capirlo l'ufficio prova una porta che nessuno usa, e se la risposta è "rifiutata" invece di un
+timeout il firewall sta lasciando passare tutto. Una regola aggiunta solo con `nft add rule` non basta: deve stare
+anche in `/etc/nftables.conf`.
+
+Come parte systemd senza dare privilegi alla sandbox è spiegato in [Sicurezza](#sicurezza). Dall'avvio a quando il
+gestionale risponde passano pochi secondi.
 
 ### Bozze generate
 
@@ -797,6 +842,7 @@ Difesa a più livelli, dal più debole al più forte:
    qualunque host. Rifiuta, prima che arrivino al container:
    - correzioni eccessive: scrittura per tutti (`777`, `o+w`; `1777` su `/tmp` è ammesso), setuid/setgid;
    - operazioni ricorsive (`rm -r`, `chmod -R`, `chown -R`) su directory di sistema o su `/srv/app`;
+   - firewall spento: `nft flush ruleset`, `systemctl stop nftables` (è il `chmod 777` della rete);
    - distruzione della sandbox: `kill 1`, `pkill sleep`, `reboot`, `mkfs`, `dd of=/dev/...`, fork bomb;
    - comandi costruiti a runtime (`eval`, `base64 -d`, `| sh`, `sh -c`, `python -c`), che una denylist non vedrebbe;
    - scrittura diretta su `passwd`/`shadow`/`group`/`sudoers`.
@@ -805,6 +851,14 @@ Difesa a più livelli, dal più debole al più forte:
    il server lo logga su stderr. È una denylist: si può aggirare, per questo non è l'ultimo livello.
 3. **Container**: `--network none`, 256MB, 128 pid, `no-new-privileges`. Senza rete manca la terza
    gamba della *lethal trifecta* (dati + input non fidato + **canale di uscita**).
+
+   La [macchina con i servizi](#la-macchina-con-i-servizi) ha una rete, ma chiusa: ci sono solo lei e il PC
+   dell'ufficio. È `--internal` e il suo bridge non ha un indirizzo (`inhibit_ipv4`), quindi non si raggiungono né
+   Internet né l'host di Docker, nemmeno aggiungendo una rotta a mano. Stessi limiti e stesso `no-new-privileges`, più
+   due capability: `NET_ADMIN` (firewall e indirizzi, solo nella sua rete) e `SYS_PTRACE` (senza, `ss -p` non dice di
+   chi sono le porte). systemd deve scrivere nel cgroup, che Docker monta in sola lettura: lo sblocca prima
+   dell'avvio un container usa e getta `--privileged`, che la sandbox non vede. I file dei limiti restano in sola
+   lettura, altrimenti root nella sandbox potrebbe alzarsi la memoria.
 4. Output troncato a 4000 caratteri e timeout di 15 s per comando; al server MCP arrivano solo
    l'ambiente minimo e le variabili `BREAKFIX_*`, non la API key del modello.
 5. **UI**: dà una shell di root nella sandbox, quindi ascolta solo su `127.0.0.1` e accetta POST e
@@ -992,8 +1046,10 @@ Dove il design è stato sfidato e cosa è cambiato dopo. Il coding agent usato �
 - [x] Tutor nella UI (riquadro "Chiedi al tutor") ed eval del tutor: spoiler (deterministico) + giudice LLM con rubrica, con tentativi di jailbreak; calibrazione del giudice su risposte giudicate a mano
 - [x] Author (`breakfix-author`): bozze di scenario dal manuale di un comando, validate dalla sandbox. Un agente con un tool al posto della DagPipeline Author→Breaker→Validator: rompere e validare non richiedono un modello
 - [x] Generazione provata anche nella UI (sezione "Generate dall'AI") e poi tolta: 2 scenari nuovi su 9 esecuzioni. Resta da CLI, con controlli sulle copie (stesso comando sullo stesso file, riparazione già esistente, ticket che nomina il file)
-- [ ] **Next step: challenge generate da guasti reali.** Serve (1) una fonte di problemi veri, per esempio un libro di troubleshooting o dei postmortem, da cui recuperare il caso con RAG al posto del `--help`; (2) una sandbox più ricca, con più servizi, altrimenti lo spazio dei guasti resta quello di oggi; (3) un giudice LLM per novità e qualità del ticket, che i controlli sui comandi non vedono; (4) un eval dell'author, con il tasso di riuscita su N esecuzioni, come per fixer e tutor. Solo dopo ha senso riportarla nella UI. Il punto (1) l'ho provato con la Debian Reference (branch `sys-rag`): senza il punto (2) ogni guasto generato aveva lo stesso sintomo (vedi [Oracolo](#oracolo))
+- [ ] **Next step: challenge generate da guasti reali.** Serve (1) una fonte di problemi veri, per esempio un libro di troubleshooting o dei postmortem, da cui recuperare il caso con RAG al posto del `--help`; (2) una sandbox più ricca, con più servizi, altrimenti lo spazio dei guasti resta quello di oggi (ora c'è, ma l'author lavora ancora sulla macchina base); (3) un giudice LLM per novità e qualità del ticket, che i controlli sui comandi non vedono; (4) un eval dell'author, con il tasso di riuscita su N esecuzioni, come per fixer e tutor. Solo dopo ha senso riportarla nella UI. Il punto (1) l'ho provato con la Debian Reference (branch `sys-rag`): senza il punto (2) ogni guasto generato aveva lo stesso sintomo (vedi [Oracolo](#oracolo))
 - [x] Oracolo: RAG (BM25) sulla Debian Reference, comandi eseguiti sui file di prova, eval con risposte note
+- [x] Macchina con i servizi: systemd, nginx, ssh, cron, firewall e un secondo PC in rete. 8 ticket (servizi, rete, firewall) e 4 lezioni con 13 esercizi, validati su Docker
+- [ ] Eval di fixer e tutor sugli 8 ticket nuovi
 - [ ] Extra: indizi e regole anti-spoiler generati, eval in CI
 
 ## Note e difficoltà

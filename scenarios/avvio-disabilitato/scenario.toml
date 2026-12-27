@@ -1,0 +1,29 @@
+title = "Servizio non abilitato all'avvio"
+category = "servizi"
+difficulty = "facile"
+machine = "servizi"
+man = ["systemctl(1)", "systemd.unit(5)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [12]
+hints = [
+    "\"Bad Gateway\" lo scrive nginx: lui risponde, ma non trova il programma a cui passare la richiesta. Quali servizi ci sono sul server, e in che stato sono?",
+    "`systemctl status gestionale-web` dice due cose diverse: se il servizio gira adesso (`Active`) e se parte da solo all'avvio del server (`Loaded`, in fondo alla riga).",
+    "Il gestionale web è fermo e disabilitato: per questo non è ripartito dopo il riavvio. Vanno sistemate tutte e due le cose, altrimenti al prossimo riavvio si ripresenta.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    '\bsystemctl\s+(?:-\S+\s+)*(?:start|restart|enable|reenable)\s+(?:-\S+\s+)*\S*gestionale-web',
+    '\bservice\s+gestionale-web\s+(?:re)?start',
+]
+
+[ticket]
+from = "Giulia (amministrazione)"
+subject = "Bad Gateway dopo il riavvio"
+body = '''
+Buongiorno, stanotte avete riavviato il server per la manutenzione e da
+stamattina nel browser il gestionale dice "502 Bad Gateway".
+Ieri sera andava ancora tutto.
+'''

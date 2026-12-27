@@ -1,0 +1,30 @@
+title = "Errore di sintassi nella configurazione di nginx"
+category = "servizi"
+difficulty = "facile"
+machine = "servizi"
+man = ["systemctl(1)", "journalctl(1)", "nginx(8)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [12, 13]
+hints = [
+    "Connessione rifiutata vuol dire che il server c'è, ma su quella porta non ascolta nessuno. Quale servizio dovrebbe farlo? `systemctl --failed` elenca quelli che non sono partiti.",
+    "Leggi perché nginx non parte: `journalctl -u nginx` oppure `nginx -t`, che controlla la configurazione e dice file e riga.",
+    "In nginx ogni direttiva finisce con un punto e virgola: nel sito del gestionale ne manca uno. L'errore indica la riga dove nginx se ne accorge, che può essere quella dopo.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    'server_name\s+gestionale\s*(?:www\.gestionale)?\s*;',
+    '\bsystemctl\s+(?:-\S+\s+)*(?:start|restart|reload)\s+nginx',
+]
+
+[ticket]
+from = "Andrea (IT)"
+subject = "Non risponde più niente"
+body = '''
+Ho aggiunto un secondo nome al sito del gestionale, www.gestionale, così chi
+lo scrive col www lo trova lo stesso. Da quando ho riavviato nginx il browser
+dice "connessione rifiutata", con tutti e due i nomi.
+È una parola in più, non può essere quella. Sarà caduta la rete?
+'''

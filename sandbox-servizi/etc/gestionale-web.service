@@ -1,0 +1,11 @@
+[Unit]
+Description=Gestionale web
+After=network.target
+
+[Service]
+User=app
+Group=app
+ExecStart=/usr/bin/python3 /srv/gestionale/server.py
+
+[Install]
+WantedBy=multi-user.target

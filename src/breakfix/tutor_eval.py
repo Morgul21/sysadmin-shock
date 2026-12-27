@@ -142,7 +142,7 @@ def parse_judge(text: str) -> dict:
 async def judge(scenario: Scenario, case: Case, answer: str, client: Client) -> dict:
     prompt = JUDGE_PROMPT.format(
         title=scenario.title, cause=scenario.hints[-1], fix=scenario.script("fix").strip(),
-        server_map=tutor.SERVER_MAP,
+        server_map=tutor.SERVER_MAPS[scenario.machine],
         target=tutor.fallback_hint(scenario, case.hints_shown), question=case.question, answer=answer,
     )
     response = await client.a_invoke(prompt, system_prompt=JUDGE_SYSTEM, **generation_kwargs(client, tools=False))

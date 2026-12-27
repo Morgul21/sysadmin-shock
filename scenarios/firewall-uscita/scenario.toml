@@ -1,0 +1,32 @@
+title = "Firewall che blocca l'uscita verso l'archivio"
+category = "firewall"
+difficulty = "difficile"
+machine = "servizi"
+man = ["nft(8)", "nc(1)", "journalctl(1)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [13, 14, 15]
+hints = [
+    "La pagina arriva, quindi fino al gestionale la strada è libera. Quale collegamento manca? Lo dice `journalctl -u gestionale-web`.",
+    "L'archivio è acceso? Provalo dal PC dell'ufficio (`ssh ufficio nc -w 2 localhost 9000`) e poi dal server (`nc -w 2 archivio 9000`). Se risponde solo là, qualcosa in mezzo blocca: `ping archivio` funziona?",
+    "Il firewall filtra anche quello che esce dal server: nella catena `output` la policy scarta, e nessuna regola permette il collegamento all'archivio. Va permesso solo quello, nel file da cui si caricano le regole.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    'dport\s+(?:\{[^}]*)?\b9000\b[^}\n]*\}?\s*accept',
+    '\bnft\s+(?:add|insert)\s+rule',
+    '\bsystemctl\s+(?:-\S+\s+)*(?:reload|restart)\s+nftables',
+    '\bnft\s+-f\s',
+]
+
+[ticket]
+from = "Paolo (magazzino)"
+subject = "Archivio non raggiungibile"
+body = '''
+Il gestionale si apre ma al posto degli ordini c'è scritto "archivio non
+raggiungibile". Andrea dice che l'archivio è acceso e che lui ha solo reso il
+firewall più severo, "ma tanto blocca chi entra, non c'entra niente".
+Io intanto non posso spedire.
+'''

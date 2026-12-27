@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 import unittest
 
+from breakfix import sandbox
 from breakfix.guardrail import check_command
-from breakfix.lab import APP_CODE, APP_DIR, CATEGORIES, DIFFICULTIES, SERVICE, SERVICE_USER, get_scenario, load_scenarios
+from breakfix.lab import CATEGORIES, DIFFICULTIES, FIRST_STEPS, SERVICE, SERVICE_USER, get_scenario, load_scenarios
 
 
 def _commands(script: str) -> list[str]:
@@ -18,7 +19,9 @@ class ScenarioSetTest(unittest.TestCase):
         self.scenarios = load_scenarios()
 
     def test_size_and_categories(self) -> None:
-        self.assertTrue(5 <= len(self.scenarios) <= 8, len(self.scenarios))
+        for machine in sandbox.MACHINES:
+            count = sum(s.machine == machine for s in self.scenarios)
+            self.assertTrue(5 <= count <= 8, (machine, count))
         self.assertEqual({s.category for s in self.scenarios}, set(CATEGORIES))
 
     def test_every_scenario_is_complete(self) -> None:
@@ -48,11 +51,22 @@ class ScenarioSetTest(unittest.TestCase):
                     self.assertIsNone(check_command(command))
 
     def test_checks_carry_the_app_hashes_from_the_host(self) -> None:
-        script = self.scenarios[0].script("check")
-        for name in APP_CODE:
-            digest = hashlib.sha256((APP_DIR / name).read_bytes()).hexdigest()
-            self.assertIn(f"{digest}  /srv/app/{name}", script)
-        self.assertIn("\n    app_unchanged\n", script)
+        for s in self.scenarios:
+            machine = sandbox.MACHINES[s.machine]
+            script = s.script("check")
+            for name in machine.app_code:
+                with self.subTest(s.id, file=name):
+                    digest = hashlib.sha256((machine.directory / "app" / name).read_bytes()).hexdigest()
+                    self.assertIn(f"{digest}  {machine.app}/{name}", script)
+            self.assertIn("\n    app_unchanged\n", script)
+
+    def test_services_are_checked_from_the_office(self) -> None:
+        # "A me funziona" non basta: il verdetto guarda il server da un altro computer.
+        for s in self.scenarios:
+            with self.subTest(s.id):
+                self.assertEqual(s.office_script is not None, s.machine == "servizi")
+                self.assertIn(s.machine, FIRST_STEPS)
+        self.assertNotIn("$UFFICIO", get_scenario("run-sh-noexec").script("check"))
 
     def test_ticket_and_hints_do_not_spoil_the_fix(self) -> None:
         # Comando + primo argomento del fix (es. "chmod 755"): né il ticket né gli indizi lo dicono.
@@ -75,12 +89,19 @@ class ScenarioSetTest(unittest.TestCase):
                     self.assertNotIn(detail, added)
 
     def test_numbering_goes_from_easy_to_hard(self) -> None:
-        difficulties = [DIFFICULTIES.index(s.difficulty) for s in self.scenarios]
-        self.assertEqual(difficulties, sorted(difficulties))
+        for machine in sandbox.MACHINES:
+            difficulties = [DIFFICULTIES.index(s.difficulty) for s in self.scenarios if s.machine == machine]
+            self.assertEqual(difficulties, sorted(difficulties))
         self.assertEqual(get_scenario("1").id, self.scenarios[0].id)
         self.assertEqual(get_scenario(self.scenarios[-1].id), self.scenarios[-1])
         with self.assertRaises(KeyError):
             get_scenario(str(len(self.scenarios) + 1))
+
+    def test_new_tickets_do_not_renumber_the_old_ones(self) -> None:
+        # Il progresso nel browser è salvato per numero, e il ticket 5 cita il 2.
+        self.assertEqual([s.id for s in self.scenarios][:8], [
+            "conf-root-owned", "run-sh-noexec", "cache-too-big", "memory-hog", "srv-no-traverse", "stale-root-file",
+            "shm-full", "log-acl-deny"])
 
 
 if __name__ == "__main__":

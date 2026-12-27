@@ -1,0 +1,42 @@
+title = "Avviare e controllare i servizi con systemctl"
+track = "servizi e rete"
+machine = "servizi"
+man = ["systemctl(1)", "systemd.service(5)", "systemd.unit(5)"]
+
+[[exercises]]
+id = "servizio-fallito"
+title = "Trovare un servizio che non è partito con systemctl"
+kind = "risposta"
+task = '''
+Su questo server ci sono i servizi `stampe`, `backup-notte`, `sincronizza` e `report`. Uno dei quattro non
+è riuscito a partire. Quale? Scrivi il suo nome.
+'''
+hints = [
+    "`systemctl status` seguito dal nome di un servizio dice in che stato è: cerca la riga `Active`.",
+    "Invece di controllarli uno per uno, puoi chiedere a `systemctl` solo quelli falliti, con l'opzione `--failed`.",
+]
+
+[[exercises]]
+id = "avvia"
+title = "Avviare un servizio fermo con systemctl"
+kind = "stato"
+task = '''
+Il servizio `stampe` è fermo. Avvialo, poi controlla che sia attivo.
+'''
+hints = [
+    "I verbi di `systemctl` sono parole inglesi: `status` per guardare, `stop` per fermare… e per avviare?",
+    "Se il comando non scrive niente è andato bene. Per esserne sicuro guarda la riga `Active` di `systemctl status stampe`.",
+]
+
+[[exercises]]
+id = "abilita"
+title = "Far partire un servizio all'avvio del server con systemctl"
+kind = "stato"
+task = '''
+Il servizio `stampe` adesso gira, ma è stato avviato a mano: al prossimo riavvio del server resterebbe
+fermo. Fai in modo che parta da solo, senza fermarlo.
+'''
+hints = [
+    "\"Attivo adesso\" e \"parte da solo\" sono due cose diverse: la seconda è nella riga `Loaded` di `systemctl status stampe`, dopo il percorso del file.",
+    "`disabled` vuol dire che all'avvio non parte. Il verbo di `systemctl` per cambiarlo è il contrario.",
+]

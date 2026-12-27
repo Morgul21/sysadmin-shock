@@ -1,0 +1,33 @@
+title = "nginx passa le richieste alla porta sbagliata"
+category = "rete"
+difficulty = "media"
+machine = "servizi"
+man = ["ss(8)", "curl(1)", "nginx(8)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [13, 14]
+hints = [
+    "Stavolta il servizio `gestionale-web` è attivo, eppure nginx non lo trova. Cosa scrive nginx in `/var/log/nginx/error.log`? Guarda a quale indirizzo e porta prova a collegarsi.",
+    "Confronta quella porta con quella su cui il gestionale ascolta davvero: `ss -tlnp` la mostra, e `curl` ti fa provare una porta alla volta saltando nginx.",
+    "Il gestionale ha cambiato porta (`/etc/gestionale/web.conf`), ma la configurazione del sito di nginx ha ancora quella vecchia. Le due devono tornare a coincidere, e il servizio che modifichi deve rileggere la sua configurazione.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    '127\.0\.0\.1:8080/\S*8081',
+    'proxy_pass\s+\S+:8081',
+    '\bPORT=8080\b',
+    '\bsystemctl\s+(?:-\S+\s+)*(?:reload|restart)\s+(?:nginx|gestionale-web)',
+    '\bnginx\s+-s\s+reload',
+]
+
+[ticket]
+from = "Andrea (IT)"
+subject = "502, ma il servizio è acceso"
+body = '''
+Ieri ho cambiato la porta interna del gestionale, perché la 8080 mi serve per
+un altro programma. Il servizio è ripartito senza errori, l'ho controllato:
+è verde. Però gli uffici vedono "502 Bad Gateway".
+Io nginx non l'ho proprio toccato.
+'''
