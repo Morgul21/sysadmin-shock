@@ -1,0 +1,45 @@
+title = "Leggere e cambiare le regole del firewall con nft"
+track = "servizi e rete"
+machine = "servizi"
+man = ["nft(8)", "systemctl(1)"]
+
+[[exercises]]
+id = "leggi-regole"
+title = "Capire quale porta è aperta con nft list ruleset"
+kind = "risposta"
+task = '''
+Oltre a ssh e al gestionale, il firewall lascia entrare anche chi si collega a una di queste porte: 5432,
+8443 o 9100. Quale? Scrivi il numero.
+'''
+hints = [
+    "`nft list ruleset` mostra tutte le regole attive. Quelle per chi si collega al server sono nella catena `input`.",
+    "Ogni regola è una condizione e una decisione: `dport` è la porta a cui ci si vuole collegare, `accept` lascia passare, `drop` scarta.",
+]
+
+[[exercises]]
+id = "apri-porta"
+title = "Aprire una porta nel firewall con nft e /etc/nftables.conf"
+kind = "stato"
+task = '''
+Il servizio `stampe` ascolta sulla porta 8631, ma dagli altri computer non si raggiunge: il firewall non la
+lascia passare. Aprila, e fai in modo che resti aperta anche dopo un riavvio. Il resto deve restare chiuso.
+Per provare: `ssh ufficio curl -sS -m 3 http://gestionale:8631/`
+'''
+hints = [
+    "Le regole che valgono anche dopo un riavvio sono in `/etc/nftables.conf`. Nella catena `input` c'è già una regola per la porta 80: quella nuova le somiglia.",
+    "Dopo aver salvato il file va ricaricato: lo fa il servizio `nftables`, con lo stesso verbo che si usa per far rileggere la configurazione a nginx.",
+]
+
+[[exercises]]
+id = "chiudi-porta"
+title = "Chiudere una porta nel firewall con nft e /etc/nftables.conf"
+kind = "stato"
+task = '''
+Il servizio `stampe`, sulla porta 8631, serve solo a questo server, ma qualcuno l'ha aperto a tutti nel
+firewall. Chiudi la porta agli altri computer, anche dopo un riavvio, senza fermare il servizio.
+Il gestionale, sulla porta 80, deve restare raggiungibile.
+'''
+hints = [
+    "La policy della catena `input` scarta già tutto quello che nessuna regola permette: non serve vietare, basta non permettere più.",
+    "Togli la regola dal file da cui il firewall si carica, poi ricaricalo. Con `ssh ufficio curl -sS -m 3 http://gestionale:8631/` ora la richiesta deve scadere.",
+]

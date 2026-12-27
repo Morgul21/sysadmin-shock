@@ -71,3 +71,45 @@ job() {
 
 # Permessi in ottale, senza zeri davanti (640, 4755).
 mode() { stat -c %a "$1"; }
+
+# --- Per la macchina con i servizi (lesson.toml: machine = "servizi") ---
+
+# Scrive e carica il servizio <nome>, che esegue <comando> come utente app. Non lo avvia.
+unit() {
+    printf '[Unit]\nDescription=%s\n\n[Service]\nUser=app\nExecStart=%s\n\n[Install]\nWantedBy=multi-user.target\n' \
+        "$1" "$2" > "/etc/systemd/system/$1.service"
+    systemctl daemon-reload
+}
+
+# Avvia il servizio <nome>, che risponde in HTTP su <indirizzo> e <porta>, e aspetta che sia pronto.
+web_unit() {
+    mkdir -p "/srv/$1"
+    echo "qui risponde $1" > "/srv/$1/index.html"
+    unit "$1" "/usr/bin/python3 -m http.server $3 --bind $2 --directory /srv/$1"
+    systemctl start "$1"
+    for _ in $(seq 50); do
+        [ -n "$(ss -Htln "sport = :$3")" ] && return 0
+        sleep 0.1
+    done
+    echo "il servizio $1 non ascolta sulla porta $3" >&2
+    exit 1
+}
+
+# Aspetta che il servizio <nome> sia fallito, e che i suoi messaggi siano nel journal.
+wait_failed() {
+    for _ in $(seq 50); do
+        systemctl is-failed -q "$1" && { journalctl --sync; return 0; }
+        sleep 0.1
+    done
+    echo "il servizio $1 doveva fallire" >&2
+    exit 1
+}
+
+# La riga "nome: valore" stampata da ufficio.sh sul PC dell'ufficio (UFFICIO la antepone il runner).
+ufficio() { printf '%s\n' "$UFFICIO" | sed -n "s/^$1: //p" | head -1; }
+
+# $1 è una regex: la regola dev'essere nel file da cui il firewall si carica, non solo tra quelle attive.
+saved_rule() {
+    nft -c -f /etc/nftables.conf 2>/dev/null || fail "/etc/nftables.conf contiene un errore: il firewall non si carica"
+    sed 's/#.*//' /etc/nftables.conf | grep -Eq "$1"
+}

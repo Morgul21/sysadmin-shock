@@ -1,0 +1,31 @@
+title = "Nome che punta a un indirizzo vecchio"
+category = "rete"
+difficulty = "media"
+machine = "servizi"
+man = ["hosts(5)", "getent(1)", "ping(8)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [13, 14]
+hints = [
+    "Il gestionale risponde, ma non raggiunge l'archivio: `journalctl -u gestionale-web` dice con quale nome e porta lo cerca.",
+    "Un nome va tradotto in un indirizzo: `getent hosts` seguito dal nome mostra quale usa questo server. Risponde qualcuno a quell'indirizzo? E qual è quello della macchina dove l'archivio è stato spostato?",
+    "Il nome `archivio` punta ancora all'indirizzo vecchio, dove non c'è più nessuno. Qui non c'è un DNS: i nomi sono scritti in `/etc/hosts`.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    '10\.77\.7\.20\s+(?:ufficio\s+)?archivio',
+    '\bsed\s+.*/etc/hosts',
+    'ARCHIVIO_HOST\s*=\s*(?:ufficio|10\.77\.7\.20)',
+]
+
+[ticket]
+from = "Andrea (IT)"
+subject = "Archivio non raggiungibile dopo il trasloco"
+body = '''
+Nel weekend ho spostato l'archivio degli ordini sul PC dell'ufficio, quello che
+si chiama "ufficio", e ho spento il server vecchio. L'archivio là è acceso e la
+porta è sempre la 9000, ma il gestionale dice "archivio non raggiungibile".
+Ho già riavviato tutto due volte.
+'''

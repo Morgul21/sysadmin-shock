@@ -1,0 +1,4 @@
+Host ufficio
+    User giulia
+    StrictHostKeyChecking accept-new
+    ConnectTimeout 5

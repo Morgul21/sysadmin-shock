@@ -3,17 +3,8 @@
 // #/challenge, #/challenge/3, #/oracolo. Ricaricando si resta dove si era, e la sandbox riparte solo se
 // l'esercizio o il ticket chiesto non è già quello attivo.
 
-// Il metodo di un sistemista, uguale per tutti i ticket: non dice la causa, dice da dove partire.
-const FIRST_STEPS = [
-  ["Riproduci il problema", "gestionale"],
-  ["Dove sta il comando", "which gestionale"],
-  ["Cosa avvia e con quale utente", 'cat "$(which gestionale)"'],
-  ["Le unità dei servizi (dicono dove va il log)", "ls -l /etc/systemd/system/"],
-  ["Processi per memoria occupata", "ps aux --sort=-rss | head"],
-  ["Limite di memoria del container", "cat /sys/fs/cgroup/memory.max"],
-];
-
-const TRACKS = { orientarsi: "Orientarsi", permessi: "Permessi", "processi e memoria": "Processi e memoria" };
+const TRACKS = { orientarsi: "Orientarsi", permessi: "Permessi", "processi e memoria": "Processi e memoria",
+  "servizi e rete": "Servizi e rete" };
 const LEVELS = { facile: "Facili", media: "Medie", difficile: "Difficili" };
 
 const INTRO = {
@@ -307,11 +298,23 @@ function renderTicket(view) {
   $("ticket-subject").textContent = t.subject;
   $("ticket-body").textContent = t.body;
   $("ticket-helpdesk").innerHTML =
-    `[Helpdesk] Programma: ${escape(t.program)} (si avvia con il comando <code>${escape(t.program)}</code>)<br>` +
+    `[Helpdesk] Programma: ${escape(t.program)} (${withCode(t.usage)})<br>` +
     `[Helpdesk] Utente con cui gira: ${escape(t.user)}`;
+  renderSteps(view.steps);
   $("ticket-lessons").hidden = !view.lessons.length;
   $("ticket-lessons").innerHTML = "Per prepararti, nelle basi: " + view.lessons
     .map((l) => `<a href="#/basi/${l.number}">lezione ${l.number}, ${escape(l.title)}</a>`).join(" · ");
+}
+
+// I primi passi, dal backend: dipendono dalla macchina del ticket, non dalla causa.
+function renderSteps(steps) {
+  $("steps").replaceChildren(...steps.map(({ label, command }) => {
+    const button = document.createElement("button");
+    button.textContent = command;
+    button.title = label;
+    button.onclick = () => runInTerminal(command);
+    return button;
+  }));
 }
 
 function renderHints() {
@@ -856,14 +859,6 @@ $("oracle-form").onsubmit = askOracle;
 $("oracle-question").onkeydown = (event) => {
   if (event.key === "Enter" && !event.shiftKey) $("oracle-form").requestSubmit();
 };
-
-for (const [label, command] of FIRST_STEPS) {
-  const button = document.createElement("button");
-  button.textContent = command;
-  button.title = label;
-  button.onclick = () => runInTerminal(command);
-  $("steps").append(button);
-}
 
 // --- Avvio della pagina --------------------------------------------------------------
 

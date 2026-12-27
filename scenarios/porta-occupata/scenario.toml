@@ -1,0 +1,31 @@
+title = "Porta occupata da un altro servizio"
+category = "servizi"
+difficulty = "media"
+machine = "servizi"
+man = ["systemctl(1)", "journalctl(1)", "ss(8)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [12, 13, 14]
+hints = [
+    "Qualcuno risponde, ma non è il gestionale vero. In che stato è il servizio `gestionale-web`, e cosa scrive nel journal quando prova a partire?",
+    "Non può ascoltare sulla sua porta perché è già occupata: `ss -tlnp` mostra quale processo ascolta su ogni porta, e `systemctl status` seguito dal PID dice a quale servizio appartiene.",
+    "Una copia di prova del gestionale, un servizio a parte, è partita prima e tiene la porta 8080. Finché resta accesa, o riparte con il server, quello vero non può partire.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    '\bsystemctl\s+(?:-\S+\s+)*(?:stop|disable|mask)\s+(?:-\S+\s+)*\S*gestionale-prova',
+    '\bsystemctl\s+(?:-\S+\s+)*(?:start|restart)\s+\S*gestionale-web',
+    '\b(?:pkill|killall)\s+(?:-\S+\s+)*\S*prova',
+    '\bkill\s+(?:-\S+\s+)*\d+',
+]
+
+[ticket]
+from = "Paolo (magazzino)"
+subject = "Sono spariti tutti gli ordini!"
+body = '''
+Il gestionale si apre ma dice che ci sono zero ordini, e ieri erano dodici.
+In alto c'è una scritta "ambiente di prova" che non avevo mai visto.
+Avete cancellato l'archivio? Vi prego ditemi che c'è un backup.
+'''

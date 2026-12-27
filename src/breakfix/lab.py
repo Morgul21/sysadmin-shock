@@ -4,7 +4,8 @@ Uno scenario è una cartella in scenarios/ con:
 - scenario.toml: titolo, categoria, difficoltà, il ticket dell'utente, gli indizi, le man page e le
   regole anti-spoiler del tutor;
 - break.sh: rompe la sandbox sana;
-- check.sh: pass/fail, preceduto dalle funzioni di scenarios/_lib.sh;
+- check.sh: pass/fail, preceduto dalle funzioni di scenarios/_lib.sh (e, per la macchina con i servizi,
+  di _lib-servizi.sh, che trova in UFFICIO l'esito di _ufficio.sh, lanciato dal PC dell'ufficio);
 - fix.sh: la riparazione di riferimento (deve passare il guardrail, come quella del fixer).
 
 La CLI gestisce anche gli esercizi delle basi (lessons.py): `lessons`, `learn`, e `check` e
@@ -30,15 +31,38 @@ from .sandbox import CheckResult, DockerSandbox  # CheckResult: la usano anche w
 
 
 SCENARIOS_DIR = Path(__file__).resolve().parents[2] / "scenarios"
-APP_DIR = sandbox.SANDBOX_DIR / "app"
-# app.conf no: alcuni fix lo modificano legittimamente (es. CACHE_MB in cache-too-big).
-APP_CODE = ("run.sh", "cache.py")
-CATEGORIES = ("permessi", "memoria")
+# Su che macchina gira ogni categoria. Le categorie dell'author sono solo quelle della macchina base.
+CATEGORIES = {"permessi": "base", "memoria": "base", "servizi": "servizi", "rete": "servizi", "firewall": "servizi"}
+BASE_CATEGORIES = tuple(c for c, machine in CATEGORIES.items() if machine == sandbox.BASE.name)
 DIFFICULTIES = ("facile", "media", "difficile")
 # Il programma di cui parlano i ticket e l'utente con cui gira: il contesto che l'helpdesk
 # aggiunge a ogni ticket. Dove sta e come è fatto lo si scopre sul server.
 SERVICE = "gestionale"
 SERVICE_USER = "app"
+# Il gestionale della macchina con i servizi: si apre dal browser, quindi si prova da un altro PC.
+WEB_SERVICE = "gestionale web"
+WEB_URL = "http://gestionale/"
+WEB_TRY = f"ssh ufficio curl -sS -m 5 {WEB_URL}"
+
+# Il metodo di un sistemista, uguale per tutti i ticket di una macchina: non dice la causa, dice da dove partire.
+FIRST_STEPS = {
+    "base": (
+        ("Riproduci il problema", "gestionale"),
+        ("Dove sta il comando", "which gestionale"),
+        ("Cosa avvia e con quale utente", 'cat "$(which gestionale)"'),
+        ("Le unità dei servizi (dicono dove va il log)", "ls -l /etc/systemd/system/"),
+        ("Processi per memoria occupata", "ps aux --sort=-rss | head"),
+        ("Limite di memoria del container", "cat /sys/fs/cgroup/memory.max"),
+    ),
+    "servizi": (
+        ("Riproduci il problema dal PC dell'ufficio", WEB_TRY),
+        ("Lo stesso, ma dal server", f"curl -sS -m 5 {WEB_URL}"),
+        ("I servizi che non sono partiti", "systemctl --failed"),
+        ("Chi ascolta e su quale porta", "ss -tlnp"),
+        ("Gli ultimi messaggi dei servizi", "journalctl -n 30 --no-pager"),
+        ("Le regole del firewall", "nft list ruleset"),
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -54,11 +78,12 @@ class Ticket:
     body: str
     program: str = SERVICE
     user: str = SERVICE_USER
+    usage: str = f"si avvia con il comando `{SERVICE}`"
 
     def __str__(self) -> str:
         return (
             f"Da: {self.sender}\nOggetto: {self.subject}\n\n{self.body.strip()}\n\n"
-            f"[Helpdesk] Programma: {self.program} (si avvia con il comando `{self.program}`)\n"
+            f"[Helpdesk] Programma: {self.program} ({self.usage})\n"
             f"[Helpdesk] Utente con cui gira: {self.user}"
         )
 
@@ -77,6 +102,7 @@ class Scenario:
     lessons: tuple[int, ...] = ()
     # Regex dei comandi che svelerebbero la correzione: il guardrail di output del tutor.
     spoilers: tuple[str, ...] = ()
+    machine: str = sandbox.BASE.name
 
     @property
     def task(self) -> str:
@@ -95,46 +121,67 @@ class Scenario:
     def script(self, name: str) -> str:
         text = (self.path / f"{name}.sh").read_text(encoding="utf-8")
         if name == "check":
-            text = f"APP_SHA256='{app_hashes()}'\n" + (SCENARIOS_DIR / "_lib.sh").read_text(encoding="utf-8") + "\n" + text
+            libs = [(SCENARIOS_DIR / "_lib.sh").read_text(encoding="utf-8")]
+            if self.machine != sandbox.BASE.name:
+                libs.append((SCENARIOS_DIR / f"_lib-{self.machine}.sh").read_text(encoding="utf-8"))
+            text = "\n".join([f"APP_SHA256='{app_hashes(self.machine)}'", *libs, text])
         return text
 
+    @property
+    def office_script(self) -> str | None:
+        """Quello che il check prova dal PC dell'ufficio: uguale per tutti i ticket della macchina con i servizi."""
+        if self.machine != sandbox.SERVICES.name:
+            return None
+        return (SCENARIOS_DIR / "_ufficio.sh").read_text(encoding="utf-8")
 
-def app_hashes() -> str:
+
+def app_hashes(machine: str = sandbox.BASE.name) -> str:
     """Hash del codice dell'app, nel formato di `sha256sum -c`, dai file da cui si builda l'immagine.
 
     Calcolati sull'host, non nel container: chi è root nella sandbox non può riscriverli.
     Se cambi un file dell'app, rifai `breakfix-sandbox up`, altrimenti i check falliscono.
     """
+    kind = sandbox.MACHINES[machine]
     return "\n".join(
-        f"{hashlib.sha256((APP_DIR / name).read_bytes()).hexdigest()}  /srv/app/{name}" for name in APP_CODE
+        f"{hashlib.sha256((kind.directory / 'app' / name).read_bytes()).hexdigest()}  {kind.app}/{name}"
+        for name in kind.app_code
     )
 
 
 def load_scenarios(directory: Path = SCENARIOS_DIR) -> list[Scenario]:
-    """Gli scenari dal più facile al più difficile: è anche la numerazione di `list`."""
+    """Gli scenari di ogni macchina dal più facile al più difficile: è anche la numerazione di `list`.
+
+    Prima quelli della macchina base: il progresso nel browser è salvato per numero, quindi i ticket
+    nuovi vanno in coda e non spostano quelli già risolti.
+    """
     scenarios = []
     known_lessons = {lesson.number for lesson in lessons.load_lessons()}
     for toml_path in sorted(directory.glob("*/scenario.toml")):
         meta = tomllib.loads(toml_path.read_text(encoding="utf-8"))
+        machine = meta.get("machine", sandbox.BASE.name)
+        web = {"program": WEB_SERVICE, "usage": f"si apre su {WEB_URL}; dal PC dell'ufficio: `{WEB_TRY}`"}
         scenario = Scenario(
             id=toml_path.parent.name,
             title=meta["title"],
             category=meta["category"],
             difficulty=meta["difficulty"],
             ticket=Ticket(sender=meta["ticket"]["from"], subject=meta["ticket"]["subject"],
-                          body=meta["ticket"]["body"]),
+                          body=meta["ticket"]["body"], **(web if machine == sandbox.SERVICES.name else {})),
             hints=tuple(meta.get("hints", ())),
             man=tuple(meta.get("man", ())),
             path=toml_path.parent,
             lessons=tuple(meta.get("lessons", ())),
             spoilers=tuple(meta.get("spoilers", ())),
+            machine=machine,
         )
-        if scenario.category not in CATEGORIES or scenario.difficulty not in DIFFICULTIES:
-            raise ValueError(f"{scenario.id}: categoria o difficoltà non valida")
+        if CATEGORIES.get(scenario.category) != machine or scenario.difficulty not in DIFFICULTIES:
+            raise ValueError(f"{scenario.id}: categoria, macchina o difficoltà non valida")
         if not known_lessons.issuperset(scenario.lessons):
             raise ValueError(f"{scenario.id}: rimanda a lezioni che non esistono: {scenario.lessons}")
         scenarios.append(scenario)
-    return sorted(scenarios, key=lambda s: (DIFFICULTIES.index(s.difficulty), s.category, s.id))
+    machines = list(sandbox.MACHINES)
+    return sorted(scenarios, key=lambda s: (machines.index(s.machine), DIFFICULTIES.index(s.difficulty),
+                                            s.category, s.id))
 
 
 def tickets_for(lesson: lessons.Lesson) -> list[int]:
@@ -174,14 +221,18 @@ class DockerLab:
         Il tentativo di avvio scrive nel log l'errore vero dello scenario, come su un server
         dove ci si accorge del problema perché il servizio non riparte.
         """
-        sandbox.reset(scenario.id)
+        sandbox.reset(scenario.id, scenario.machine)
         result = self.box.run_script(scenario.script("break"))
         if result.exit_code != 0:
             raise RuntimeError(f"{scenario.id}: la rottura è fallita: {result.output}")
-        self.box.run_script(f"{SERVICE} > /dev/null 2>&1 || true")
+        if scenario.machine == sandbox.SERVICES.name:
+            # In background: se il guasto fa scadere la richiesta, chi si esercita non deve aspettarla.
+            sandbox.from_office(f"curl -s -m 5 {WEB_URL} > /dev/null 2>&1 &")
+        else:
+            self.box.run_script(f"{SERVICE} > /dev/null 2>&1 || true")
 
     def check(self, scenario: Scenario) -> CheckResult:
-        return sandbox.run_check(self.box, scenario.script("check"))
+        return sandbox.run_check(self.box, scenario.script("check"), scenario.office_script)
 
     def fix(self, scenario: Scenario) -> None:
         result = self.box.run_script(scenario.script("fix"))
@@ -191,7 +242,7 @@ class DockerLab:
     def validate(self, scenario: Scenario) -> list[str]:
         """Lo scenario è valido se: sana passa, rotta fallisce, riparata passa, container vivo."""
         problems = []
-        sandbox.reset(scenario.id)
+        sandbox.reset(scenario.id, scenario.machine)
         if not (healthy := self.check(scenario)).passed:
             problems.append(f"la sandbox sana non passa il check: {healthy.output}")
         try:
@@ -293,7 +344,7 @@ def _cmd_exec(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(prog="breakfix-sandbox", description="Gestisce la sandbox e gli scenari")
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("up", help="builda l'immagine e avvia una sandbox sana").set_defaults(
+    commands.add_parser("up", help="builda le immagini e avvia una sandbox sana").set_defaults(
         func=lambda _: sandbox.up())
     commands.add_parser("down", help="rimuove il container").set_defaults(func=lambda _: sandbox.down())
     commands.add_parser("shell", help="shell di root nella sandbox").set_defaults(func=lambda _: sandbox.shell())

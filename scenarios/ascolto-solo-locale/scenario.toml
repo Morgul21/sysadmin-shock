@@ -1,0 +1,30 @@
+title = "Servizio in ascolto solo su 127.0.0.1"
+category = "rete"
+difficulty = "media"
+machine = "servizi"
+man = ["ss(8)", "curl(1)", "nginx(8)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [14]
+hints = [
+    "Prova da tutti e due i lati: sul server con `curl http://localhost/`, e dal PC dell'ufficio con `ssh ufficio curl http://gestionale/`. Dall'ufficio la connessione è rifiutata subito, non resta in attesa: di solito non è il firewall.",
+    "Guarda con `ss -tlnp` non solo la porta di nginx, ma anche l'indirizzo che la precede, e confrontalo con quello di ssh, che dall'ufficio funziona.",
+    "nginx ascolta su `127.0.0.1`, l'indirizzo con cui un computer parla solo con se stesso: gli altri non ci arrivano. Va cambiato nella configurazione del sito. Quando cambia l'indirizzo di ascolto, a nginx non basta rileggere la configurazione: va fermato e fatto ripartire.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    '\blisten\s+(?:0\.0\.0\.0:|\*:|10\.77\.7\.10:|\[::\]:)?80\b',
+    '\bsystemctl\s+(?:-\S+\s+)*(?:reload|restart|start)\s+nginx',
+]
+
+[ticket]
+from = "Andrea (IT)"
+subject = "A me funziona"
+body = '''
+Dagli uffici chiamano tutti: il gestionale non si apre, "connessione rifiutata".
+Io sono collegato al server, lancio curl http://localhost/ e vedo gli ordini.
+Stamattina ho solo messo un po' più in sicurezza la configurazione di nginx.
+Per me è un problema dei loro computer.
+'''

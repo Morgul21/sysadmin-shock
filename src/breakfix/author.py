@@ -53,7 +53,7 @@ from . import audit, sandbox
 from .agent import (MAX_NUDGES, STATE_DIR, AgentRunError, _root_cause, build_llm_client, default_audit_dir,
                     generation_kwargs, utf8_console)
 from .guardrail import check_command
-from .lab import CATEGORIES, DIFFICULTIES, SERVICE, DockerLab, Scenario, load_scenarios
+from .lab import BASE_CATEGORIES, DIFFICULTIES, SERVICE, DockerLab, Scenario, load_scenarios
 from .sandbox import CheckResult, DockerSandbox, Sandbox
 
 
@@ -217,8 +217,8 @@ def static_problems(draft: Draft, existing: list[Scenario], taken_ids: set[str])
         problems.append(f"id non valido: {draft.id!r} (minuscole e trattini, da 2 a 5 parole: es. data-dir-readonly)")
     elif draft.id in taken_ids:
         problems.append(f"id già usato: {draft.id!r}")
-    if draft.category not in CATEGORIES:
-        problems.append(f"categoria non valida: {draft.category!r} (una tra {', '.join(CATEGORIES)})")
+    if draft.category not in BASE_CATEGORIES:
+        problems.append(f"categoria non valida: {draft.category!r} (una tra {', '.join(BASE_CATEGORIES)})")
     if draft.difficulty not in DIFFICULTIES:
         problems.append(f"difficoltà non valida: {draft.difficulty!r} (una tra {', '.join(DIFFICULTIES)})")
     ticket = f"{draft.ticket_subject}\n{draft.ticket_body}"
@@ -376,7 +376,7 @@ class Workbench:
             properties={
                 "id": {**text, "description": "Nome breve in minuscole e trattini che dice la causa, es. data-dir-readonly"},
                 "title": {**text, "description": "Titolo che dice la causa, es. 'Script di avvio non eseguibile'"},
-                "category": {**text, "enum": list(CATEGORIES)},
+                "category": {**text, "enum": list(BASE_CATEGORIES)},
                 "difficulty": {**text, "enum": list(DIFFICULTIES)},
                 "ticket_from": {**text, "description": "Chi scrive, es. 'Giulia (amministrazione)'"},
                 "ticket_subject": {**text, "description": "Oggetto del ticket: il sintomo, non la causa"},
@@ -448,7 +448,7 @@ def system_prompt(max_attempts: int = MAX_ATTEMPTS, existing: list[Scenario] | N
     """Tutto quello che non cambia da un'esecuzione all'altra sta qui, in testa: il manuale va nel task."""
     existing = "\n".join(
         f"- {s.id} ({s.category}): {s.title}. Rottura: {' ; '.join(_commands(s.script('break'))[:2])}"
-        for s in (load_scenarios() if existing is None else existing)
+        for s in (load_scenarios() if existing is None else existing) if s.machine == sandbox.BASE.name
     )
     return SYSTEM_PROMPT.format(
         tool=TOOL_NAME, attempts=max_attempts, service=SERVICE, existing=existing,

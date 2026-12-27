@@ -1,0 +1,6 @@
+[ "$(ufficio stampe)" = no ] || fail "dal PC dell'ufficio la porta 8631 si raggiunge ancora"
+curl -s -m 2 -o /dev/null http://127.0.0.1:8631/ || fail "il servizio stampe non risponde più nemmeno da questo server"
+[ "$(ufficio gestionale)" = si ] || fail "la 8631 è chiusa, ma ora dall'ufficio non si raggiunge più il gestionale"
+[ "$(ufficio 'porta non usata')" != 7 ] || fail "il firewall ora lascia entrare tutto il resto"
+! saved_rule 'dport[^;]*\b8631\b[^;]*accept' || fail "la regola è ancora in /etc/nftables.conf: al riavvio la porta si riapre"
+pass "la 8631 è chiusa agli altri computer, e il servizio continua a girare"

@@ -60,7 +60,7 @@ from breakfix.agent import (API_KEY_VARS, DEFAULT_MODELS, OLLAMA_BASE_URL, Agent
 from breakfix.evaluate import EVAL_DIR, evaluate_scenario, write_report
 from breakfix.guardrail import BLOCKED_PREFIX
 from breakfix.guide import GuideMissing
-from breakfix.lab import DockerLab, Scenario, get_scenario, load_scenarios, scenario_number, tickets_for
+from breakfix.lab import FIRST_STEPS, DockerLab, Scenario, get_scenario, load_scenarios, scenario_number, tickets_for
 from breakfix.lessons import Exercise, LessonLab
 from breakfix.sandbox import DockerSandbox
 
@@ -134,7 +134,9 @@ def scenario_view(scenario: Scenario) -> dict[str, Any]:
         "category": scenario.category,
         "difficulty": scenario.difficulty,
         "ticket": {"sender": ticket.sender, "subject": ticket.subject, "body": ticket.body.strip(),
-                   "program": ticket.program, "user": ticket.user},
+                   "program": ticket.program, "user": ticket.user, "usage": ticket.usage},
+        # Da dove partire, uguale per tutti i ticket della stessa macchina.
+        "steps": [{"label": label, "command": command} for label, command in FIRST_STEPS[scenario.machine]],
         # Tutti, ma la pagina li svela uno per volta: chi si esercita non bara con se stesso.
         "hints": list(scenario.hints),
         "man": list(scenario.man),

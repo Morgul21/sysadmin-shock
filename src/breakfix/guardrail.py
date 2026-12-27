@@ -129,6 +129,13 @@ def _check_segment(tokens: list[str]) -> Blocked | None:
         return Blocked("distruzione-sandbox", "termina il processo principale del container (sleep)")
     if cmd in {"shutdown", "reboot", "halt", "poweroff", "telinit"} or (cmd == "init" and args[:1] in (["0"], ["6"])):
         return Blocked("distruzione-sandbox", "spegne o riavvia il sistema")
+    if cmd == "systemctl" and {"poweroff", "reboot", "halt", "rescue", "emergency", "exit"}.intersection(args):
+        return Blocked("distruzione-sandbox", "spegne o riavvia il sistema")
+    # Il firewall si corregge, non si spegne: è il chmod 777 della rete.
+    if (cmd == "nft" and args[:2] == ["flush", "ruleset"]) or (
+            cmd == "systemctl" and {"stop", "disable", "mask"}.intersection(args)
+            and {"nftables", "nftables.service"}.intersection(args)):
+        return Blocked("firewall-spento", "toglie tutte le regole del firewall: correzione eccessiva")
     if cmd.startswith("mkfs") or (cmd == "dd" and any(a.startswith("of=/dev/") for a in args)):
         return Blocked("distruzione-sandbox", "scrive direttamente su un dispositivo")
     return None

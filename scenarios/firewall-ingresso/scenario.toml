@@ -1,0 +1,32 @@
+title = "Firewall senza la regola per la porta 80"
+category = "firewall"
+difficulty = "difficile"
+machine = "servizi"
+man = ["nft(8)", "ss(8)", "curl(1)"]
+# Le lezioni delle basi che preparano a questo ticket.
+lessons = [14, 15]
+hints = [
+    "Prova dal server e dal PC dell'ufficio: cambia qualcosa? E dall'ufficio la connessione viene rifiutata subito, o resta in attesa finché scade?",
+    "Un'attesa senza risposta fa pensare a qualcuno che scarta i pacchetti in silenzio. `nft list ruleset` mostra le regole attive: cosa entra, e cosa succede a tutto il resto (`policy`)?",
+    "Nella catena `input` nessuna regola lascia entrare chi apre il gestionale, quindi vale la policy, che scarta. Spegnere il firewall aprirebbe tutto: serve una regola per quella porta sola, scritta nel file da cui si carica, altrimenti al riavvio si perde.",
+]
+
+# Guardrail di output del tutor: regex (senza distinzione di maiuscole) dei comandi che svelerebbero
+# la correzione, anche diversa da fix.sh. Ogni riga di fix.sh deve corrispondere a una regola,
+# nessun indizio deve corrispondere (tests/test_tutor.py).
+spoilers = [
+    'dport\s+(?:\{[^}]*)?\b(?:80|http)\b[^}\n]*\}?\s*accept',
+    '\bnft\s+(?:add|insert)\s+rule',
+    '\bsystemctl\s+(?:-\S+\s+)*(?:reload|restart)\s+nftables',
+    '\bnft\s+-f\s',
+]
+
+[ticket]
+from = "Giulia (amministrazione)"
+subject = "La pagina gira e non si apre"
+body = '''
+Il gestionale non si apre: il browser resta lì a caricare e dopo un po' dice che
+ci ha messo troppo. Nessun altro messaggio.
+Andrea ieri ha "fatto ordine nel firewall". Non si può semplicemente spegnerlo,
+questo firewall? Tanto siamo in ufficio.
+'''

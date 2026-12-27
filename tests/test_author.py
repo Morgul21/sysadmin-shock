@@ -389,8 +389,10 @@ class GenerateTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(prompt, author.system_prompt())
         self.assertNotIn(MANUAL.text, prompt)
         self.assertIn(MANUAL.text, client.inputs[0])
-        for scenario_id in self.real_scenarios:
-            self.assertIn(scenario_id, prompt)
+        # Solo quelli della macchina su cui prova le bozze: dell'altra il prompt non dice nulla.
+        for scenario in load_scenarios():
+            with self.subTest(scenario.id):
+                self.assertEqual(f"- {scenario.id} (" in prompt, scenario.machine == "base")
 
 
 if __name__ == "__main__":
